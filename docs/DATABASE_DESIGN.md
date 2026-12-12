@@ -24,3 +24,11 @@ Before pilot document retention periods, consent verification, withdrawal, acces
 ## School evidence
 
 Store an optional household-scoped assessment linked to a child, date, topic, format, scoring scale, support level, retake flag, source method and adult confirmation. Require positive possible points and earned points in range for ordinary numeric scores. Keep unknowns null. Optional skill rows hold subtotals and reviewed error categories. Link comparable pairs with a reason. Keep school records separate from app events. On edit or deletion invalidate comparisons, cached summaries and pending recommendations. No image, raw transcript or school identity fields.
+
+## Implemented prototype • schema 1
+
+One device-local SQLite file in Application Support. The active row contains mode, both session snapshots, positions, practice draft and counter movement. Each save runs in a transaction. On first submission the same transaction adds a timestamped history row. Reopening or switching modes does not duplicate a submission. Try again replaces the active run and keeps earlier results. Each snapshot includes original stories and ordered responses. Session rules reconstruct hint use and scores. History displays 20 latest submissions. Older rows remain stored.
+
+This is a single fictional profile. The prototype uses synchronous writes for small snapshots. Measure latency on hardware before scaling. Future scoring rule changes require versioned replay or migration.
+
+The offline family demo adds a school table for manually entered points, date, topic, retake flag and confirmed baseline ID. Editing or deleting a baseline clears dependent comparisons. Mixed and retake scores remain standalone. Active JSON includes sound and motion settings plus one waiting assignment. Assignment topic persists with the submitted session. Learner deletion clears logical app records and preserves the device-local parent PIN in Keychain. Race state is ephemeral.

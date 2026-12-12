@@ -1,6 +1,6 @@
 # Reuse before implementation
 
-Research snapshot, 2026-12-12. Candidates only. No dependencies installed or benchmarked. Optimize total maintenance and verification time per approved skill.
+Research snapshot, 2026-12-12. Original shortlist. See DECISIONS.md for the selected SQLite implementation. Optimize total maintenance and verification time per approved skill.
 
 ## Shortlist in adoption order
 

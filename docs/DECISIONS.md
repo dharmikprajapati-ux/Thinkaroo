@@ -27,3 +27,11 @@ Owner prioritizes repository research before coding to reduce generated code, to
 ## Agent setup • 2026-12-12
 
 Owner chose a lightweight start. Use existing tools and project notes. The shortlist is optional. Revisit individual tools if recurring work justifies the overhead.
+
+## Local persistence • 2026-12-12
+
+Adopted sqlite3 with system SQLite and path_provider for Application Support. This lets the Mac file tests and iOS app use one Dart database interface. The earlier sqflite pairing remains an evaluated alternative. No additional database service.
+
+## Family demo and optional race • 2026-12-12
+
+Owner requested a timed car race with first place for 10/10 and a three-answer bonus route. Prototype defaults to 15 seconds per fact, one place gained per correct answer and one optional streak attempt. Keep practice untimed. Use native iOS speech, Keychain and print rendering for the offline demo. Keep one learner and one waiting assignment.

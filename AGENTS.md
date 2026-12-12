@@ -16,3 +16,6 @@ Grade 1 math for Texas families, Katy ISD first. iPad then iPhone. Exclude Andro
 - CURRICULUM_STRATEGY.md and QUESTION_FRAMEWORK.md for versioning, original content and educator approval. Verify dates, rights and district adoption before claims.
 - LEARNING_ENGINE.md and SCHOOL_OUTCOMES.md for guided retries, quiz feedback after submission, delayed transfer and school results. Never infer rushing from speed.
 - AGENT_WORKFLOW.md for optional agent tools and repeatable tasks.
+
+## Offline demo
+See README.md for Parents and Math Rally. Keep timed competition optional and separate from learning evidence. Use fictional school records. Group verification at the end of feature work as requested by the owner.

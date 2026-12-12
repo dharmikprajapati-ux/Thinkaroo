@@ -7,6 +7,8 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  path_provider: ^2.1.5
+  sqlite3: ^3.0.0
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
@@ -18,3 +20,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/quiet.wav
+
+hooks:
+  user_defines:
+    sqlite3:
+      source: system

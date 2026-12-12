@@ -1,77 +1,7 @@
+import 'questions.dart';
+export 'questions.dart';
+
 enum Mode { practice, quiz }
-
-class Story {
-  const Story(
-    this.start,
-    this.change,
-    this.picture,
-    this.text,
-    this.hint, {
-    this.join = false,
-  }) : assert(start > 0 && change > 0 && start != change),
-       assert(
-         join
-             ? start + change <= 10
-             : start <= 10 && start > change && start != 2 * change,
-       );
-
-  final int start, change;
-  final String picture, text, hint;
-  final bool join;
-  int get answer => join ? start + change : start - change;
-  String get worked => '$start ${join ? "+" : "−"} $change = $answer';
-  List<int> get choices => [start, change, answer]..sort();
-}
-
-const stories = [
-  Story(
-    8,
-    3,
-    '🦆',
-    '8 ducks are on a pond. 3 swim away. How many are left?',
-    'What happened to the 3 ducks?',
-  ),
-  Story(
-    4,
-    2,
-    '🐞',
-    '4 bugs sit on a leaf. 2 more land. How many bugs are there now?',
-    'Do the new bugs join the others?',
-    join: true,
-  ),
-  Story(
-    7,
-    5,
-    '🍓',
-    '7 berries are in a bowl. Mia eats 5. How many are left?',
-    'Which berries are still in the bowl?',
-  ),
-];
-
-const quizStories = [
-  Story(
-    6,
-    2,
-    "🍎",
-    "6 apples are on a plate. I eat 2. How many are left?",
-    "How many stayed on the plate?",
-  ),
-  Story(
-    3,
-    5,
-    "🐝",
-    "3 bees are on a flower. 5 more come. How many bees are there now?",
-    "Count both groups.",
-    join: true,
-  ),
-  Story(
-    10,
-    6,
-    "🎈",
-    "10 balloons are tied up. 6 fly away. How many are left?",
-    "How many stayed tied up?",
-  ),
-];
 
 class Attempt {
   Attempt(this.story, this.mode);
@@ -91,10 +21,22 @@ class Attempt {
 }
 
 class Session {
-  Session(Mode mode)
-    : this.withItems(mode, mode == Mode.quiz ? quizStories : stories);
-  Session.withItems(this.mode, List<Story> items)
-    : attempts = List.unmodifiable(items.map((s) => Attempt(s, mode))) {
+  Session(Mode mode, {int round = 0})
+    : this.withItems(
+        mode,
+        generateRound(quiz: mode == Mode.quiz, round: round),
+        round: round,
+      );
+  final int round;
+  final FocusSkill? focus;
+  final Topic? assignment;
+  Session.withItems(
+    this.mode,
+    List<Story> items, {
+    this.round = 0,
+    this.focus,
+    this.assignment,
+  }) : attempts = List.unmodifiable(items.map((s) => Attempt(s, mode))) {
     if (items.isEmpty) throw ArgumentError('Empty session');
   }
   final Mode mode;
@@ -117,4 +59,64 @@ class Session {
     }
     _submitted = true;
   }
+}
+
+enum FocusSkill {
+  start(
+    false,
+    'What changed?',
+    'Twice you chose the starting number.',
+    '6 ducks swim. 2 leave. Count back two steps from 6 to get 4.',
+  ),
+  removed(
+    false,
+    'What stayed?',
+    'Twice you chose how many went away.',
+    '6 ducks swim. 2 leave. The 2 are gone. The other 4 stay.',
+  ),
+  join(
+    true,
+    'Put both groups together',
+    'Twice you counted just one group.',
+    '3 bugs land. 2 more join. Start at 3 and count on two steps to 5.',
+  );
+
+  const FocusSkill(this.addition, this.title, this.reason, this.example);
+  final bool addition;
+  final String title, reason, example;
+}
+
+// Read submitted sessions newest first. A retry is part of the original
+// attempt, never another observation. Keep only the latest evidence per sum.
+FocusSkill? recommend(Iterable<Session> recent) {
+  final seen = <(bool, int, int)>{};
+  final windows = {true: <FocusSkill?>[], false: <FocusSkill?>[]};
+  final candidates = <FocusSkill>[];
+  for (final session in recent) {
+    if (!session.submitted) continue;
+    for (final a in session.attempts.reversed) {
+      final s = a.story;
+      final window = windows[s.join]!;
+      if (a.last == null ||
+          window.length >= 4 ||
+          !seen.add((s.join, s.start, s.change))) {
+        continue;
+      }
+      final error = a.firstCorrect
+          ? null
+          : s.join
+          ? FocusSkill.join
+          : a.answers.first == s.start
+          ? FocusSkill.start
+          : FocusSkill.removed;
+      window.add(error);
+      if (error != null) candidates.add(error);
+    }
+  }
+  for (final skill in candidates) {
+    final window = windows[skill.addition]!;
+    if (window.take(2).every((e) => e == null)) continue;
+    if (window.where((e) => e == skill).length >= 2) return skill;
+  }
+  return null;
 }

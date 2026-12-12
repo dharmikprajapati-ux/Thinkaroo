@@ -34,7 +34,10 @@ void main() {
     expect(() => s.answer(1, 8), throwsStateError);
   });
   test('Distinct choices and verified keys', () {
-    final items = [...stories, ...quizStories];
+    final items = [
+      ...generateRound(quiz: false, round: 0),
+      ...generateRound(quiz: true, round: 0),
+    ];
     expect(items.map((s) => s.answer), [5, 6, 2, 4, 8, 4]);
     for (final s in items) {
       expect(s.choices.toSet().length, 3);
@@ -55,7 +58,10 @@ void main() {
 
       await tap('8');
       await tap('Check');
-      expect(find.text(stories.first.hint), findsOneWidget);
+      expect(
+        find.text(practiceFamilies.first.make((8, 3), 0).hint),
+        findsOneWidget,
+      );
       await tap('5');
       await tap('Check');
       expect(find.textContaining('8 − 3 = 5'), findsOneWidget);

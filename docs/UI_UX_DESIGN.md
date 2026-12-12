@@ -17,3 +17,7 @@ Test both orientations, split width, large text, VoiceOver reading order, switch
 ## Adult results screen
 
 Show School and Independent practice in separate labeled sections with dates and denominators. Place “Add school result” and “Practice this skill” within reach. Explain unavailable comparisons in plain language. Keep scores out of child navigation. Future photo review shows draft fields beside a cropped preview on iPad and stacked on iPhone. Let parents correct, discard or confirm before use.
+
+## Current visual system
+
+[Tablet practice](previews/ipad.png) and [phone quiz](previews/iphone.png) show the illustrated lesson. Keep the landscape decorative and the objects countable. Sound and motion share one settings sheet. A teal selection and check mark confirm the choice without indicating correctness. The race uses a twilight track with a distinct mint lane. Adult cards separate school, practice and assignment actions.

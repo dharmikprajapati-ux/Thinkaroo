@@ -37,4 +37,32 @@ Owner confirmed the lightweight setup. No plugin rollout planned.
 
 Flutter iOS scaffold, lib/learning.dart and lib/main.dart now support six sample stories across practice and quiz. test/learning_test.dart covers scoring and four layouts. All seven tests passed, analysis clean, debug simulator build successful. Installed and launched on iPad A16 and iPhone 17 simulators. Both processes stayed alive. No manual visual or physical-device validation yet.
 
-Sessions are in memory. Next engineering step is local persistence and restart tests before delayed unseen checks. Sample stories are unreviewed and independent of district pacing. No real child data, parent access, reporting or backend. Replace example bundle ID before distribution.
+The initial in-memory prototype now has local persistence. Sample stories are unreviewed and independent of district pacing. No real child data, parent access or backend. Replace example bundle ID before distribution.
+
+## Local history • 2026-12-12
+
+Added lib/progress.dart, resume and History. All 10 tests passed including file reopen, retry, revision and skip cases. Analysis clean. Debug build installed on iPad A16 and iPhone 17 simulators. Verified schema version 1 and SQLite integrity on each. Restart with answers tested on the Mac through file and widget tests. Physical device performance and manual accessibility review remain open.
+
+Next engineering step is delayed practice using new material. Keep classroom evidence separate. Before a child pilot add adult controls, retention and deletion, and review device backup behavior. No automatic cloud sync implemented.
+
+## Generated practice • 2026-12-12
+
+Six templates replace fixed prompts. Try again rotates values locally. All 13 tests passed including exhaustive variant checks and older snapshot loading. Analysis clean. Debug build relaunched on both simulators and database integrity checked. Next step is an independent delayed check with a different context. Avoid treating number substitutions as proof of school transfer.
+
+## Independent check • 2026-12-12
+
+Implemented the [one-item follow-up](LEARNING_ENGINE.md#prototype-independent-check) with device time, shared SQLite history and no new dependencies. All 17 tests passed including simulated timing, reopening and duplicate submission. Analyzer clean. Installed the debug build and verified SQLite integrity on both simulators. No physical device or real-time wait test. Pending selection currently scans history. Next candidate is targeted practice based on repeated errors. Keep the one-item result separate from school evidence.
+
+## Focused practice • 2026-12-12
+
+Results now offer a worked example and a three-item focused set after repeated first-answer patterns. See [learning rules](LEARNING_ENGINE.md). The focus persists in SQLite. All 22 tests passed, analyzer clean. Debug build installed and launched on both simulators, database integrity verified. Rule thresholds are unvalidated. Next candidate is an adult progress summary with comparable school results kept separate from practice.
+
+## Runnable family demo • 2026-12-12
+
+Open Race for optional Math Rally or Parents for local PIN setup. Added a dashboard, assignment queue, manual school comparisons, local deletion, six-question native printing with worked key, speech, soft music, motion controls, original mascot and quiz navigation. See README.md. The race uses the shared arithmetic constraints and does not write to learning history.
+
+Final verification after implementation: 30 tests passed, analyzer clean, iOS debug build launched on iPad and iPhone simulators. Verified main-screen screenshots and SQLite integrity. Parent widget test mocks native PIN operations. Keychain, voice, music, printing and full timed gameplay need hands-on validation. Use fictional records only. No PIN recovery. No multi-learner accounts, cloud, email delivery, billing or photo import. District mapping and educator approval remain open.
+
+## Visual refresh • 2026-12-12
+
+Updated lesson navigation, illustrated counters, results, dashboard and race. See [screenshots](UI_UX_DESIGN.md#current-visual-system). All 30 tests passed after correcting the 320-point progress row and compact race layout. Analysis clean. Rebuilt and relaunched both simulators. Visually inspected tablet practice and phone quiz. Dashboard and race had automated coverage only.

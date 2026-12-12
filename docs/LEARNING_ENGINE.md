@@ -14,3 +14,13 @@ Future regression case outside Grade 1 — six boxes of four pencils, five given
 ## School feedback
 
 Apply the [school evidence rules](SCHOOL_OUTCOMES.md) before choosing a target. Keep school marks outside the practice score. A reported error suggests a skill to probe. Use a fresh response to confirm the need. Adult corrections invalidate dependent recommendations and trigger recalculation without changing historical attempts.
+
+## Prototype independent check
+
+The first completed practice after the last check starts a 48-hour wait. Further practice does not reset that clock. A single subtraction story uses a reserved context and excludes subtraction pairs in saved and active sessions. Later dismisses the prompt without recording an answer. An answer tap submits immediately. History marks responses after 72 hours late. The three reserved contexts are each used for one submitted check. When no fresh combination remains, stop offering checks. This is a small diagnostic, not a matched assessment or a school score.
+
+## Focused practice • prototype rule
+
+Read up to 20 recent submissions, including independent checks. For each operation keep the latest first answer on each of four distinct ordered number pairs. Ignore skips and unfinished work. Offer a worked example and focused practice when two answers show the same pattern (original amount, removed amount, or one addend). Prefer the most recent qualifying pattern. Suppress the suggestion after two consecutive first-try successes on distinct pairs for that operation. Never interpret this as mastery or a diagnosis.
+
+The optional set uses two problems for the target operation and one contrasting problem. Prefer unused recent pairs, then allow repeats as practice. The example explains the specific response pattern. A pending guided session takes priority over starting a new one. Focused results remain practice evidence.

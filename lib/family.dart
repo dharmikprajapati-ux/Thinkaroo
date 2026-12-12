@@ -1,0 +1,731 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'learning.dart';
+import 'progress.dart';
+
+const device = MethodChannel('thinkaroo/family');
+
+void notifyUser(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+Future<void> openFamily(BuildContext context, ProgressStore db) async {
+  try {
+    final exists = await device.invokeMethod<bool>('hasPin');
+    if (!context.mounted || exists == null) return;
+    final unlocked = await showDialog<bool>(
+      context: context,
+      builder: (_) => _Gate(exists),
+    );
+    if (!context.mounted || unlocked != true) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => FamilyPage(db)),
+    );
+  } catch (_) {
+    if (context.mounted) notifyUser(context, 'Could not open the parent area.');
+  }
+}
+
+class _Gate extends StatefulWidget {
+  const _Gate(this.exists);
+  final bool exists;
+  @override
+  State<_Gate> createState() => _GateState();
+}
+
+class _GateState extends State<_Gate> {
+  final pin = TextEditingController();
+  String? first, error;
+  bool busy = false;
+  @override
+  void dispose() {
+    pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> unlock() async {
+    if (busy) return;
+    final value = pin.text;
+    if (value.length != 6) {
+      setState(() => error = 'Enter six digits.');
+      return;
+    }
+    if (!widget.exists && first == null) {
+      setState(() {
+        first = value;
+        pin.clear();
+        error = null;
+      });
+      return;
+    }
+    if (first != null && first != value) {
+      setState(() {
+        first = null;
+        pin.clear();
+        error = 'PINs did not match. Start again.';
+      });
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final ok = await device.invokeMethod<bool>(
+        widget.exists ? 'unlock' : 'createPin',
+        value,
+      );
+      if (!mounted) return;
+      if (ok == true) {
+        Navigator.pop(context, true);
+        return;
+      }
+      error = 'Check the PIN. After five misses, wait a minute.';
+    } catch (_) {
+      error = 'Keychain unavailable. Try again.';
+    }
+    if (mounted) {
+      setState(() {
+        busy = false;
+        pin.clear();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(
+      widget.exists
+          ? 'Parent PIN'
+          : first == null
+          ? 'Set a parent PIN'
+          : 'Confirm your PIN',
+    ),
+    content: Column(
+      children: [
+        if (!widget.exists)
+          const Text(
+            'Grown-ups only. Choose six digits you can remember. This prototype has no PIN recovery.',
+          ),
+        TextField(
+          controller: pin,
+          autofocus: true,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          maxLength: 6,
+          onSubmitted: (_) => unlock(),
+          decoration: InputDecoration(
+            labelText: 'Six-digit PIN',
+            errorText: error,
+            errorMaxLines: 3,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: busy ? null : unlock,
+        child: Text(widget.exists ? 'Unlock' : 'Continue'),
+      ),
+    ],
+  );
+}
+
+class FamilyPage extends StatefulWidget {
+  const FamilyPage(this.db, {super.key});
+  final ProgressStore db;
+  @override
+  State<FamilyPage> createState() => _FamilyPageState();
+}
+
+class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
+  ProgressStore get db => widget.db;
+  late final runs = db.recent();
+  late final suggestion = recommend(runs.map((r) => r.session));
+  late Topic topic = suggestion?.addition == true ? Topic.add : Topic.subtract;
+  late Progress progress = db.load();
+  late int seed = progress.sessions[Mode.practice]!.round + 1;
+  late List<SchoolMark> marks = db.school();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
+
+  Future<bool> confirm(String title, String detail) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(detail),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  void update(VoidCallback write) {
+    try {
+      write();
+      setState(() {
+        progress = db.load();
+        marks = db.school();
+      });
+    } catch (_) {
+      notifyUser(context, 'Could not save changes. Please try again.');
+    }
+  }
+
+  void assign(Topic choice) {
+    final next = db.load();
+    if (next.queued != null) {
+      notifyUser(context, 'Remove the waiting set before assigning another.');
+      return;
+    }
+    final round = next.sessions[Mode.practice]!.round + 1;
+    next.queued = Session.withItems(
+      Mode.practice,
+      choice.paper(seed).take(3).toList(),
+      round: round,
+      assignment: choice,
+    );
+    final start = next.canStart;
+    if (start) next.startAssignment();
+    update(() => db.save(next));
+    if (progress.queued != null ||
+        progress.sessions[Mode.practice]!.assignment != null) {
+      notifyUser(
+        context,
+        start ? 'Ready in Practice.' : 'Queued after the current practice.',
+      );
+      setState(() => seed++);
+    }
+  }
+
+  Future<void> printSet(List<Story> stories) async {
+    try {
+      final shown = await device.invokeMethod<bool>('print', [
+        for (final s in stories) s.text,
+        for (final s in stories) s.worked,
+      ]);
+      if (shown != true && mounted) {
+        notifyUser(context, 'Printing unavailable.');
+      }
+    } catch (_) {
+      if (mounted) notifyUser(context, 'Could not open the print dialog.');
+    }
+  }
+
+  Future<void> edit([SchoolMark? old]) async {
+    final mark = await showDialog<SchoolMark>(
+      context: context,
+      builder: (_) => _MarkEditor(old, marks, db.now()),
+    );
+    if (mark != null && mounted) update(() => db.changeMark(mark));
+  }
+
+  Widget panel(
+    String title,
+    IconData icon,
+    Color accent,
+    List<Widget> children,
+  ) => Card(
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(24),
+      side: const BorderSide(color: Color(0xffd9e6ee)),
+    ),
+    color: Colors.white,
+    margin: const EdgeInsets.only(bottom: 16),
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: accent.withValues(alpha: .11),
+                foregroundColor: accent,
+                child: Icon(icon),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xff193951),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    ),
+  );
+
+  Widget evidence(Topic skill) {
+    final answers = runs
+        .where((r) => r.practiceDate == null)
+        .expand((r) => r.session.attempts)
+        .where((a) => a.story.join == (skill == Topic.add))
+        .toList();
+    final hinted = answers.where((a) => a.hinted);
+    final skipped = answers.where((a) => a.last == null).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            skill.label,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+          const SizedBox(height: 8),
+          if (answers.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(
+                minHeight: 9,
+                borderRadius: BorderRadius.circular(8),
+                value:
+                    answers.where((a) => a.firstCorrect).length /
+                    answers.length,
+                backgroundColor: const Color(0xffe3f2ef),
+              ),
+            ),
+          if (answers.isEmpty)
+            const Text('No completed attempts yet.')
+          else ...[
+            Text(
+              'First try  ${answers.where((a) => a.firstCorrect).length}/${answers.length}   •   Skipped  $skipped',
+            ),
+            Text(
+              hinted.isEmpty
+                  ? 'No hints used.'
+                  : 'Correct after a hint  ${hinted.where((a) => a.correct).length}/${hinted.length}',
+            ),
+          ],
+          if (suggestion != null &&
+              suggestion!.addition == (skill == Topic.add))
+            Text(
+              '${suggestion!.reason} Try this model together. ${suggestion!.example}',
+            ),
+          TextButton.icon(
+            onPressed: progress.queued == null ? () => assign(skill) : null,
+            icon: const Icon(Icons.add),
+            label: const Text('Assign three stories'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget schoolRow(SchoolMark mark) {
+    final prior = marks.where((m) => m.id == mark.prior).firstOrNull;
+    final delta = prior == null ? null : mark.changeFrom(prior);
+    String date(SchoolMark m) =>
+        MaterialLocalizations.of(context).formatMediumDate(m.day);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(),
+        Text(
+          '${mark.topic.label}  •  ${mark.earned}/${mark.total}',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        Text('${date(mark)}${mark.retake ? " · Retake" : ""}'),
+        if (delta != null && prior != null)
+          Text(
+            '${delta > 0 ? "+" : ""}${delta.toStringAsFixed(1)} percentage points since ${date(prior)} (${prior.earned}/${prior.total})',
+          ),
+        Wrap(
+          children: [
+            TextButton(onPressed: () => edit(mark), child: const Text('Edit')),
+            TextButton(
+              onPressed: () async {
+                if (await confirm(
+                      'Delete result?',
+                      'Linked comparisons will also be removed.',
+                    ) &&
+                    mounted) {
+                  update(() => db.changeMark(mark, delete: true));
+                }
+              },
+              child: const Text('Delete'),
+            ),
+            TextButton(
+              onPressed: progress.queued == null
+                  ? () => assign(mark.topic)
+                  : null,
+              child: const Text('Assign topic'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final checks = runs.where((r) => r.practiceDate != null);
+    final onTime = checks.where(
+      (r) => r.date.difference(r.practiceDate!) <= const Duration(hours: 72),
+    );
+    final papers = topic.paper(seed);
+    final active = progress.sessions[Mode.practice]!;
+    final assigned = runs.where((r) => r.session.assignment != null);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xff193951),
+        foregroundColor: Colors.white,
+        title: const Text(
+          'Family dashboard',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        leading: IconButton(
+          tooltip: 'Lock and return',
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.lock_outline),
+        ),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    'Grade 1 math   •   Local demo   •   Use fictional results only',
+                  ),
+                ),
+                panel(
+                  'School results',
+                  Icons.school_rounded,
+                  const Color(0xff574cba),
+                  [
+                    const Text(
+                      'Use returned classroom papers. Choose comparable scores when adding a new result.',
+                    ),
+                    if (!marks.any((m) => m.prior != null))
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          'Add two similar assessments to see a change.',
+                        ),
+                      ),
+                    FilledButton.tonalIcon(
+                      onPressed: () => edit(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add school result'),
+                    ),
+                    for (final m in marks) schoolRow(m),
+                  ],
+                ),
+                panel(
+                  'Practice and quizzes',
+                  Icons.insights_rounded,
+                  const Color(0xff007568),
+                  [
+                    Text(
+                      'Based on the last ${runs.length} completed sessions. Delayed checks are shown separately.',
+                    ),
+                    const SizedBox(height: 12),
+                    evidence(Topic.subtract),
+                    evidence(Topic.add),
+                    const Divider(),
+                    const Text(
+                      'Independent checks',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      onTime.isEmpty
+                          ? 'No checks in the 48–72 hour window yet.'
+                          : 'Correct in 48–72 hours  ${onTime.where((r) => r.session.firstScore == 1).length}/${onTime.length}',
+                    ),
+                    Text('Late checks  ${checks.length - onTime.length}'),
+                  ],
+                ),
+                panel(
+                  'Assignments & printing',
+                  Icons.assignment_rounded,
+                  const Color(0xffab550d),
+                  [
+                    Text('Completed in recent sessions  ${assigned.length}'),
+                    if (active.assignment != null && !active.submitted)
+                      Text('Active • ${active.assignment!.label}'),
+                    if (progress.queued case final queued?) ...[
+                      Text('Waiting • ${queued.assignment!.label}'),
+                      TextButton(
+                        onPressed: () => update(() {
+                          final p = db.load()..queued = null;
+                          db.save(p);
+                        }),
+                        child: const Text('Remove waiting set'),
+                      ),
+                    ],
+                    DropdownButton<Topic>(
+                      isExpanded: true,
+                      value: topic,
+                      items: topicItems,
+                      onChanged: (t) => setState(() => topic = t!),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xfffff5df),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        papers.first.text,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => seed++),
+                      child: const Text('New numbers'),
+                    ),
+                    FilledButton(
+                      onPressed: progress.queued == null
+                          ? () => assign(topic)
+                          : null,
+                      child: const Text('Assign first three'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => printSet(papers),
+                      icon: const Icon(Icons.print),
+                      label: const Text('Print six + answer key'),
+                    ),
+                    const Text(
+                      'Page 1 has questions. Keep page 2 for the grown-up.',
+                    ),
+                  ],
+                ),
+                TextButton(
+                  onPressed: () async {
+                    if (await confirm(
+                          'Delete all learner data?',
+                          'Clears local practice, quizzes, assignments and school results. Your parent PIN stays set.',
+                        ) &&
+                        mounted) {
+                      try {
+                        db.clearLearner();
+                        if (context.mounted) Navigator.pop(context);
+                      } catch (_) {
+                        if (context.mounted) {
+                          notifyUser(context, 'Could not clear data.');
+                        }
+                      }
+                    }
+                  },
+                  child: const Text(
+                    'Delete all learner data',
+                    style: TextStyle(color: Color(0xff9f372a)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final topicItems = [
+  for (final t in Topic.values)
+    DropdownMenuItem(value: t, child: Text(t.label)),
+];
+
+class _MarkEditor extends StatefulWidget {
+  const _MarkEditor(this.old, this.marks, this.now);
+  final SchoolMark? old;
+  final List<SchoolMark> marks;
+  final DateTime now;
+  @override
+  State<_MarkEditor> createState() => _MarkEditorState();
+}
+
+class _MarkEditorState extends State<_MarkEditor> {
+  late Topic topic = widget.old?.topic ?? Topic.mixed;
+  late DateTime day = widget.old?.day ?? DateUtils.dateOnly(widget.now);
+  late bool retake = widget.old?.retake ?? false;
+  bool compare = false;
+  String? error;
+  late final earned = TextEditingController(
+    text: widget.old?.earned.toString(),
+  );
+  late final total = TextEditingController(text: widget.old?.total.toString());
+  @override
+  void dispose() {
+    earned.dispose();
+    total.dispose();
+    super.dispose();
+  }
+
+  Widget points(String label, TextEditingController controller) => TextField(
+    controller: controller,
+    decoration: InputDecoration(labelText: label),
+    keyboardType: TextInputType.number,
+    inputFormatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(5),
+    ],
+  );
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    final previous = widget.marks
+        .where(
+          (m) =>
+              m.id != widget.old?.id &&
+              m.day.isBefore(day) &&
+              m.topic == topic &&
+              !m.retake &&
+              !retake &&
+              topic != Topic.mixed,
+        )
+        .firstOrNull;
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('School result'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButton<Topic>(
+              isExpanded: true,
+              value: topic,
+              items: topicItems,
+              onChanged: (t) => setState(() {
+                topic = t!;
+                compare = false;
+              }),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.calendar_month),
+              label: Text(dates.formatMediumDate(day)),
+              onPressed: () async {
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: day,
+                  firstDate: DateTime(2000),
+                  lastDate: widget.now,
+                );
+                if (mounted && date != null) {
+                  setState(() {
+                    day = date;
+                    compare = false;
+                  });
+                }
+              },
+            ),
+            points('Points earned', earned),
+            points('Points possible', total),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: retake,
+              onChanged: (v) => setState(() {
+                retake = v!;
+                compare = false;
+              }),
+              title: const Text('Retake'),
+            ),
+            if (previous != null)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: compare,
+                onChanged: (v) => setState(() => compare = v!),
+                title: Text(
+                  'Compare with ${dates.formatMediumDate(previous.day)} (${previous.earned}/${previous.total})',
+                ),
+                subtitle: const Text(
+                  'Same skill, difficulty, format, help and scoring rules.',
+                ),
+              ),
+            if (widget.old != null)
+              const Text(
+                'Editing clears comparisons that use this result as a baseline.',
+              ),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final a = int.tryParse(earned.text), b = int.tryParse(total.text);
+            if (a == null || b == null || b <= 0 || a > b) {
+              setState(
+                () => error = 'Enter a score from zero to the total. Total must be positive.',
+              );
+              return;
+            }
+            Navigator.pop(
+              context,
+              SchoolMark(
+                id: widget.old?.id,
+                day: day,
+                topic: topic,
+                earned: a,
+                total: b,
+                retake: retake,
+                prior: compare ? previous?.id : null,
+              ),
+            );
+          },
+          child: const Text('Save result'),
+        ),
+      ],
+    );
+  }
+}
