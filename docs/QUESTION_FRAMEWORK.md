@@ -1,0 +1,18 @@
+# Reusable content contracts
+
+Each record has an ID, revision, locale, skill references, authorship, rights status, review status and reviewer. Freeze approved versions.
+
+| Record | Required fields |
+|---|---|
+| Lesson | Objective, prerequisite, worked model, narration transcript, guided family, hint order, independent check, exit rule, accessible alternative |
+| Family | Story slots, bounded variables, constraints, model, allowed operation, response type, distractor rules, hint IDs, explanation, print layout, tests |
+| Instance | Family revision, seed, actual values, context, option order, model description, expected response and worked key |
+| Blueprint | Purpose, skill quotas, formats, difficulty bounds, exclusions, item count and scoring policy |
+
+## Example lesson and family
+
+Objective is to find what remains. Check counting to 10. Show 6 shells, put 2 away, count 4. Narrate each action. Guide with ducks, then ask for an independent response with a different model. On success move to mixed practice. Otherwise offer another worked example.
+
+For the duck choice family choose integer start from 3 to 10 and removed from 1 to start minus 1. Exclude equal halves so “removed” differs from “left.” Use singular forms for one. Render start counters with a separate removal action. Spoken description gives the same quantities without the result. Score by exact integer equality to start minus removed. Choices include start (possibly overlooked change) and removed (possibly answered the wrong quantity). Shuffle reproducibly. For 8 and 3 the key is 8 − 3 = 5. Allow equal halves in numeric entry.
+
+Use only allowlisted operations and validated data. Reject executable expressions, missing labels, out-of-range values, duplicate choices and impossible quotas. Enumerate all legal pairs, check reverse addition, boundary cases and invalid inputs. Verify stable replay, audio equivalence, no answer in alternate text and identical paper/key numbering. Educator checks language, representations, plausible errors and fairness before publication. AI may draft batches from fictional material. Cache approved outputs and never generate during practice.

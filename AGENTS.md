@@ -1,0 +1,18 @@
+# Thinkaroo handoff
+
+Core implementation underway. Inspect the workspace and read docs/PROGRESS.md, docs/DECISIONS.md and docs/PLAN.md first. Keep personal paths and device identifiers out of docs.
+
+## Product
+Grade 1 math for Texas families, Katy ISD first. iPad then iPhone. Exclude Android. Aim for measurable improvement on comparable school assessments. Keep practice evidence separate. Use fictional records only. Require privacy, consent and deletion review before a child pilot. Parent photo import is future scope.
+
+## Work economically
+- Keep the initial agent setup lightweight. Use built-in tools and these instructions. Evaluate one optional tool at a time only when a recurring problem warrants it.
+- Follow Ponytail's principle. Trace the need, check existing content and code, SDK, native features and installed dependencies. Make the smallest readable change that satisfies the checks. Avoid speculative abstractions and unrelated cleanup.
+- Before implementation consult docs/REUSE.md. Prefer data changes for story variations. Keep ordinary practice deterministic, offline and free of AI calls.
+- Test the behavior and a plausible failure. Preserve evidence of failures. Report checks skipped. Update this handoff when priorities change and docs/PROGRESS.md with the next action.
+
+## Read by task under docs/
+- PRODUCT_REQUIREMENTS.md and UI_UX_DESIGN.md for family features and accessibility.
+- CURRICULUM_STRATEGY.md and QUESTION_FRAMEWORK.md for versioning, original content and educator approval. Verify dates, rights and district adoption before claims.
+- LEARNING_ENGINE.md and SCHOOL_OUTCOMES.md for guided retries, quiz feedback after submission, delayed transfer and school results. Never infer rushing from speed.
+- AGENT_WORKFLOW.md for optional agent tools and repeatable tasks.
