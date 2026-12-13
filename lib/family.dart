@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'learning.dart';
+import 'garage.dart';
 import 'coach_page.dart';
 import 'progress.dart';
 import 'course.dart';
@@ -192,6 +193,88 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused && mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
+  }
+
+  Future<void> vehicleSettings() async {
+    final next = db.load();
+    final g = next.garage;
+    final cars = {...g.availableCars};
+    bool earn = g.earnVehicles;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: const Text('Vehicle access'),
+          content: SizedBox(
+            width: 440,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Earn cars by racing'),
+                  subtitle: Text(
+                    earn
+                        ? 'Fast races unlock the next locked vehicle.'
+                        : 'Only a parent can unlock vehicles.',
+                  ),
+                  value: earn,
+                  onChanged: (v) => refresh(() => earn = v),
+                ),
+                Text(
+                  '${cars.length} of ${g.order.length} available • Changes keep paint, parts, scores and race limits.',
+                ),
+                Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: () => refresh(() => cars.addAll(g.order)),
+                      child: const Text('Unlock all'),
+                    ),
+                    TextButton(
+                      onPressed: () => refresh(() {
+                        cars
+                          ..clear()
+                          ..add(Vehicle.car);
+                        earn = false;
+                      }),
+                      child: const Text('Reset to starter'),
+                    ),
+                  ],
+                ),
+                for (final v in g.order)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${v.badge}  ${v.label}'),
+                    value: cars.contains(v),
+                    onChanged: v == Vehicle.car
+                        ? null
+                        : (yes) => refresh(() {
+                            if (yes == true) {
+                              cars.add(v);
+                            } else {
+                              cars.remove(v);
+                            }
+                          }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save access'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || save != true) return;
+    g.setAccess(cars, earn: earn);
+    update(() => db.save(next));
   }
 
   Future<void> rallySettings() async {
@@ -930,6 +1013,15 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                   Icons.sports_score_rounded,
                   const Color(0xff5946aa),
                   [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Vehicle access'),
+                      subtitle: Text(
+                        '${progress.garage.unlocked} of ${Vehicle.values.length} • ${progress.garage.earnVehicles ? "Race unlocks on" : "Parents only"}',
+                      ),
+                      trailing: const Icon(Icons.lock_outline),
+                      onTap: vehicleSettings,
+                    ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Race limits & chapters'),

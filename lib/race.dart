@@ -1217,11 +1217,7 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        !g.mixed && garage.unlocked >= 4
-                            ? 'Play General to unlock more vehicles.'
-                            : garage.unlocked == Vehicle.values.length
-                            ? 'All vehicles unlocked!'
-                            : 'Solve 10 • Average ${Garage.unlockSeconds}s or less to unlock ${garage.order[garage.unlocked].label}',
+                        garage.unlockHint(!g.mixed),
                         style: TextStyle(
                           fontSize: 15,
                           color: Color(0xffffda82),

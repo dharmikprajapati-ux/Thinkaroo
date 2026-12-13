@@ -1,5 +1,9 @@
 # Session handoff • 2026-12-13
 
+## Parent vehicle access • build 19
+
+Parents → Math Rally → Vehicle access controls individual cars, all cars, starter reset and opt-in race unlocks. garageV2 stores allowed names, selected car, legacy ordering and earning preference. Old saves retain their vehicles. The starter stays available. Reset keeps kits, scores, time and starts. All 82 tests passed. Next, check the parent dialog and nonconsecutive garage selections on hardware.
+
 ## Quiz Coach • build 18
 
 First offline slice of [the proposal](NEXT_FEATURE.md). Parents assign one skill and optional date. Today opens four questions, up to three guided attempts and four later questions after 48 hours. coachV1 preserves prompts, options, committed answers and reported help. Separate parent-entered skill result per plan with replace and clear actions. No automated school comparisons, uploads or notifications. Nickel checks reuse denominations and amounts with a new layout. No guarantee against exposure to equivalent calculations in other modes.

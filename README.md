@@ -36,6 +36,8 @@ Open **Parents → Math Rally → Race limits & chapters** to choose chapters, s
 
 The 0–10 warm-up is limited to three starts per day and unlocks only the first four vehicles. Changing scenery keeps the same math. The optional 15-second deadline carries into the bonus.
 
+Open **Parents → Math Rally → Vehicle access** to grant or lock individual vehicles, unlock all or reset to the starter. Confirm with **Save access**. Parents control new unlocks by default. Turn on **Earn cars by racing** to enable automatic progression. Resetting disables automatic unlocks and preserves paint, parts, limits and scores. Access is per device. The three-quiz entry requirement still applies.
+
 Open **Garage** to preview the vehicles. Small tires and a low wing increase top speed. Mud tires, a high wing and bigger rockets give more thrust during a boost. Check the top and peak speeds as you tune. Each vehicle saves its own settings.
 
 In Chapters or General, fill the lightning bolts to earn a two-second ultimate boost. Quick Spark needs two Easy answers within three seconds each. Star Launch needs one Hard answer within five seconds. A wrong answer or a slow answer on the target level resets the charge. Correct answers at other levels keep it. Three quick correct answers can still trigger the regular boost. When both happen together, the ultimate wins. A burst can pass up to two cars total. The final comeback still requires three correct answers in a row.

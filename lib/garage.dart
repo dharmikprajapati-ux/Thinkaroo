@@ -172,24 +172,75 @@ class Garage {
   }
 
   int reputation = 0;
-  int unlocked = 1;
+  bool earnVehicles = false;
+  final availableCars = <Vehicle>{Vehicle.car};
+  int get unlocked => availableCars.length;
+  Vehicle? get nextCar =>
+      order.where((v) => !availableCars.contains(v)).firstOrNull;
+  void setAccess(Iterable<Vehicle> vehicles, {required bool earn}) {
+    final allowed = {Vehicle.car, ...vehicles};
+    availableCars
+      ..clear()
+      ..addAll(allowed);
+    earnVehicles = earn;
+    if (!allowed.contains(selected)) selected = Vehicle.car;
+  }
+
+  String unlockHint(bool warm) {
+    if (nextCar == null) return 'All vehicles unlocked!';
+    if (!earnVehicles) return 'A grown-up can unlock cars in Parents.';
+    if (warm && (unlocked >= 4 || order.indexOf(nextCar!) >= 4)) {
+      return 'Play Chapters or General to unlock more vehicles.';
+    }
+    return 'Solve 10 • Average ${unlockSeconds}s or less to unlock ${nextCar!.label}';
+  }
+
   int legacy = 0;
   List<Vehicle> order = Vehicle.ladder;
   final kits = {for (final v in Vehicle.values) v: Kit()};
   Kit get kit => kits[selected]!;
   Vehicle selected = Vehicle.car;
   Vehicle? promote(List<Duration> times, {bool warm = false}) {
-    if (warm && unlocked >= 4) return null;
+    final next = nextCar;
+    if (!earnVehicles || next == null) return null;
+    if (warm && (unlocked >= 4 || order.indexOf(next) >= 4)) return null;
     if (times.length != 10 ||
         unlocked == Vehicle.values.length ||
         times.reduce((a, b) => a + b) >
             const Duration(seconds: 10 * unlockSeconds)) {
       return null;
     }
-    return selected = order[unlocked++];
+    availableCars.add(next);
+    return selected = next;
   }
 
-  List<int> encode() => [unlocked, order.indexOf(selected), legacy];
+  Map encode() => {
+    'cars': [for (final v in availableCars) v.name],
+    'selected': selected.name,
+    'legacy': legacy,
+    'earn': earnVehicles,
+  };
+  void readAccess(Map data) {
+    final cars = data['cars'];
+    if (cars is! List) return;
+    if (data['legacy'] case final int n) {
+      restoreOrder(n.clamp(0, Vehicle.values.length));
+    }
+    selected =
+        Vehicle.values.where((v) => v.name == data['selected']).firstOrNull ??
+        Vehicle.car;
+    setAccess(
+      Vehicle.values.where((v) => cars.contains(v.name)),
+      earn: data['earn'] == true,
+    );
+  }
+
+  void restoreOrder(int n) {
+    legacy = n;
+    final earned = Vehicle.values.take(n);
+    order = [...earned, ...Vehicle.ladder.where((v) => !earned.contains(v))];
+  }
+
   void restore(List data) {
     if ((data.length != 2 && data.length != 3) ||
         data[0] is! int ||
@@ -200,14 +251,14 @@ class Garage {
         data[1] >= data[0]) {
       return;
     }
-    unlocked = data[0];
+    final unlocked = data[0] as int;
     legacy = data.length == 2
         ? unlocked
         : data[2] is int
         ? (data[2] as int).clamp(0, unlocked)
         : 0;
-    final earned = Vehicle.values.take(legacy);
-    order = [...earned, ...Vehicle.ladder.where((v) => !earned.contains(v))];
+    restoreOrder(legacy);
+    setAccess(order.take(unlocked), earn: false);
     selected = order[data[1]];
   }
 }

@@ -60,7 +60,7 @@ class _GarageShowroomState extends State<GarageShowroom> {
     final power = car.power;
     final top = car.limit + kit.drag(car);
     final burst = kit.ultimate(car);
-    final open = index < widget.garage.unlocked;
+    final open = widget.garage.availableCars.contains(car);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
@@ -261,7 +261,7 @@ class _GarageShowroomState extends State<GarageShowroom> {
                   textAlign: TextAlign.center,
                 ),
                 Text(
-                  'Solve all 10 in ${10 * Garage.unlockSeconds} seconds to unlock the next vehicle. Retries count. Use Chapters or General from level 5.',
+                  widget.garage.unlockHint(false),
                   textAlign: TextAlign.center,
                 ),
                 const Divider(height: 24),
@@ -275,7 +275,7 @@ class _GarageShowroomState extends State<GarageShowroom> {
                         button: true,
                         selected: i == index,
                         label:
-                            '${v.label}${i >= widget.garage.unlocked ? ", locked" : ""}',
+                            '${v.label}${!widget.garage.availableCars.contains(v) ? ", locked" : ""}',
                         child: InkWell(
                           onTap: () => show(i),
                           child: Container(
@@ -295,7 +295,7 @@ class _GarageShowroomState extends State<GarageShowroom> {
                               alignment: Alignment.center,
                               children: [
                                 art(v, 68),
-                                if (i >= widget.garage.unlocked)
+                                if (!widget.garage.availableCars.contains(v))
                                   const Positioned(
                                     right: 2,
                                     top: 1,

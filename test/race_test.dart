@@ -9,6 +9,27 @@ import 'package:thinkaroo/main.dart';
 
 void main() {
   test(
+    'Parents can grant a single car and reset without losing tuning or limits',
+    () {
+      final p = Progress();
+      final g = p.garage..restore([5, 4]);
+      expect(g.unlocked, 5);
+      expect(g.promote(List.filled(10, Duration.zero)), isNull);
+      g.setAccess([Vehicle.rocket], earn: false);
+      g.kit.jets = 3;
+      g.takeStart();
+      final saved = Progress.decode(p.encode()).garage;
+      expect(saved.availableCars, {Vehicle.car, Vehicle.rocket});
+      expect(saved.selected, Vehicle.rocket);
+      saved.setAccess([], earn: false);
+      expect(saved.selected, Vehicle.car);
+      expect(saved.kits[Vehicle.rocket]!.jets, 3);
+      expect(saved.starts, 1);
+      expect(saved.unlocked, 1);
+    },
+  );
+
+  test(
     'All 13 single chapter races keep choices, bonuses and rematches in scope',
     () {
       for (int u = 1; u <= 13; u++) {
@@ -218,6 +239,7 @@ void main() {
     'Warm-ups count starts by local day, persist and stop unlocking after four',
     () {
       final p = Progress();
+      p.garage.earnVehicles = true;
       final day = DateTime(2026, 12, 13);
       final times = List.filled(10, const Duration(seconds: 3));
       for (int i = 0; i < 3; i++) {
@@ -376,7 +398,9 @@ void main() {
     expect(db.load().garage.bestTimes, {'meadow': 4920, 'city': 5000});
   });
   test('Existing garage and tour checkpoints', () {
-    final garage = Garage()..restore([5, 4]);
+    final garage = Garage()
+      ..restore([5, 4])
+      ..earnVehicles = true;
     expect(garage.selected, Vehicle.rocket);
     expect(
       garage.promote(List.filled(10, const Duration(seconds: 4))),
@@ -425,6 +449,7 @@ void main() {
   });
   test('vehicle thresholds, order and saved selection', () {
     final p = Progress();
+    p.garage.earnVehicles = true;
     final times = List.filled(10, const Duration(seconds: 4));
     expect(
       p.garage.promote(List.filled(10, const Duration(seconds: 5))),
@@ -610,7 +635,12 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(device, null));
       await t.pumpWidget(
         MaterialApp(
-          home: RacePage(driver: 'Pip', still: muted, muted: muted),
+          home: RacePage(
+            driver: 'Pip',
+            still: muted,
+            muted: muted,
+            garage: Garage()..earnVehicles = true,
+          ),
         ),
       );
       Future<void> tap(String label) async {
@@ -744,7 +774,7 @@ void main() {
             driver: 'Pip',
             still: false,
             garage: Garage()
-              ..unlocked = 5
+              ..availableCars.add(Vehicle.rocket)
               ..selected = Vehicle.rocket,
           ),
         ),

@@ -105,7 +105,7 @@ class Progress {
     'coachV1': [for (final p in plans) p.encode()],
     'lessonDraft': lessonDraft,
     'skillSets': [for (final s in assignments) s.encode()],
-    'garageV1': garage.encode(),
+    'garageV2': garage.encode(),
     'rallyKits': {
       for (final e in garage.kits.entries) e.key.name: e.value.encode(),
     },
@@ -190,7 +190,11 @@ class Progress {
         e.value.restore(kits[e.key.name]);
       }
     }
-    if (map['garageV1'] is List) p.garage.restore(map['garageV1']);
+    if (map['garageV2'] case final Map access) {
+      p.garage.readAccess(access);
+    } else if (map['garageV1'] is List) {
+      p.garage.restore(map['garageV1']);
+    }
     if (map['gardenV1'] != null) p.garden.restore(map['gardenV1']);
     if (map['subtractionV1'] != null) {
       p.subtraction.restore(map['subtractionV1']);
