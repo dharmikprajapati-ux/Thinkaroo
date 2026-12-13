@@ -1,7 +1,7 @@
 name: thinkaroo
 description: "Offline Grade 1 math practice for iPad and iPhone."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.0+12
 
 environment:
   sdk: ^3.14.0

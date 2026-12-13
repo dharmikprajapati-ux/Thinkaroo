@@ -16,40 +16,26 @@ import Security
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FamilyTools") else { return }
     let asset = registrar.lookupKey(forAsset: "assets/quiet.wav")
-    musicURL = Bundle.main.url(forResource: asset, withExtension: nil)
+    let musicURL = Bundle.main.url(forResource: asset, withExtension: nil)
       ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/quiet.wav")
-    for cue in ["start", "boost", "quick", "turbo", "win"] {
+    var rallyURLs: [String: URL] = [:]
+    for cue in ["start", "boost", "quick", "turbo", "win", "car", "suv", "sport", "tank", "rocket", "buggy", "monster", "bee", "comet", "stock", "ford", "ram"] {
       let path = registrar.lookupKey(forAsset: "assets/rally/\(cue).wav")
       rallyURLs[cue] = Bundle.main.url(forResource: path, withExtension: nil)
         ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/rally/\(cue).wav")
     }
+    let audio = AudioPlayback(musicURL: musicURL, rallyURLs: rallyURLs)
     let channel = FlutterMethodChannel(name: "thinkaroo/family", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, reply in
-      self?.handle(call, reply)
+      switch call.method {
+      case "speak", "music", "rallyEngine", "rallySound":
+        audio.submit(call.method, call.arguments, reply)
+      default:
+        self?.handle(call, reply)
+      }
     }
   }
 
-  private let voice = AVSpeechSynthesizer()
-  private var musicLevel: Float = 0
-  private var narration: AVSpeechUtterance?
-
-  // Keep the music well below the voice, even at the top of the slider.
-  private func resumeMusic() -> Bool {
-    guard musicLevel > 0, narration == nil else { return true }
-    guard let player = music else { return false }
-    let starting = !player.isPlaying
-    if starting {
-      player.volume = 0
-      guard player.play() else { return false }
-    }
-    player.setVolume(musicLevel * 0.22, fadeDuration: starting ? 1.2 : 0.08)
-    return true
-  }
-
-  private var rallyURLs: [String: URL] = [:]
-  private var rallyPlayer: AVAudioPlayer?
-  private var musicURL: URL?
-  private var music: AVAudioPlayer?
   private let pinQuery: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
     kSecAttrService as String: "thinkaroo.local.parent",
@@ -83,43 +69,6 @@ import Security
         if failures >= 5 { prefs.set(now + 60, forKey: "waitUntil") }
         reply(ok)
       }
-    case "speak":
-      narration = nil
-      voice.stopSpeaking(at: .immediate)
-      voice.delegate = self
-      if let text = call.arguments as? String, !text.isEmpty {
-        let line = AVSpeechUtterance(string: text)
-        line.voice = AVSpeechSynthesisVoice(language: "en-US")
-        line.rate = 0.43
-        narration = line
-        music?.pause()
-        voice.speak(line)
-      } else {
-        _ = resumeMusic()
-      }
-      reply(nil)
-    case "rallySound":
-      rallyPlayer?.stop()
-      rallyPlayer = nil
-      if let cue = call.arguments as? String, let url = rallyURLs[cue], narration == nil {
-        rallyPlayer = try? AVAudioPlayer(contentsOf: url)
-        rallyPlayer?.volume = 0.48
-        rallyPlayer?.play()
-      }
-      reply(nil)
-    case "music":
-      let level = (call.arguments as? NSNumber)?.floatValue ?? 0
-      musicLevel = min(100, max(0, level)) / 100
-      if musicLevel == 0 {
-        music?.pause()
-      } else {
-        if music == nil, let url = musicURL {
-          music = try? AVAudioPlayer(contentsOf: url)
-          music?.numberOfLoops = -1
-        }
-        guard music != nil, resumeMusic() else { reply(error); return }
-      }
-      reply(nil)
     case "print":
       guard let rows = call.arguments as? [String], rows.count == 12,
         let view = UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene})
@@ -151,7 +100,126 @@ import Security
   }
 }
 
-extension AppDelegate: AVSpeechSynthesizerDelegate {
+// AVAudioPlayer can activate the session implicitly. All player creation,
+// transport and release belong to this queue, including speech completion.
+private final class AudioPlayback: NSObject, AVSpeechSynthesizerDelegate {
+  private let queue = DispatchQueue(label: "thinkaroo.audio", qos: .userInitiated)
+
+  init(musicURL: URL?, rallyURLs: [String: URL]) {
+    self.musicURL = musicURL
+    self.rallyURLs = rallyURLs
+    super.init()
+  }
+
+  func submit(_ method: String, _ arguments: Any?, _ reply: @escaping FlutterResult) {
+    queue.async {
+      let success = self.performAudio(method, arguments)
+      DispatchQueue.main.async {
+        if success {
+          reply(nil)
+        } else {
+          reply(FlutterError(code: "unavailable", message: "Audio unavailable", details: nil))
+        }
+      }
+    }
+  }
+
+  private lazy var voice: AVSpeechSynthesizer = {
+    let synth = AVSpeechSynthesizer()
+    synth.delegate = self
+    return synth
+  }()
+  private var musicLevel: Float = 0
+  private var narration: AVSpeechUtterance?
+
+  // Keep the music well below the voice, even at the top of the slider.
+  private func resumeMusic() -> Bool {
+    guard musicLevel > 0, narration == nil else { return true }
+    guard let player = music else { return false }
+    let starting = !player.isPlaying
+    if starting {
+      player.volume = 0
+      guard player.play() else { return false }
+    }
+    player.setVolume(musicLevel * 0.22, fadeDuration: starting ? 1.2 : 0.08)
+    return true
+  }
+
+  private let rallyURLs: [String: URL]
+  private var rallyPlayer: AVAudioPlayer?
+  private var motor: AVAudioPlayer?
+
+  // The engine loops under the one-shot start, boost and finish cues.
+  private func drive(_ arguments: Any?) {
+    guard let state = arguments as? [String: Any],
+          let name = state["vehicle"] as? String, let url = rallyURLs[name],
+          let speed = state["speed"] as? NSNumber, narration == nil else {
+      motor?.stop()
+      motor = nil
+      return
+    }
+    if motor?.url != url {
+      motor?.stop()
+      motor = try? AVAudioPlayer(contentsOf: url)
+      motor?.numberOfLoops = -1
+      motor?.enableRate = true
+      motor?.volume = 0
+    }
+    guard let motor else { return }
+    let load = min(1, max(0, speed.floatValue / 130))
+    motor.rate = 0.85 + load * 0.75
+    if !motor.isPlaying { motor.play() }
+    motor.setVolume(0.12 + load * 0.10, fadeDuration: 0.18)
+  }
+
+  private let musicURL: URL?
+  private var music: AVAudioPlayer?
+  private func performAudio(_ method: String, _ arguments: Any?) -> Bool {
+    dispatchPrecondition(condition: .onQueue(queue))
+    switch method {
+    case "speak":
+      if narration != nil {
+        narration = nil
+        voice.stopSpeaking(at: .immediate)
+      }
+      if let text = arguments as? String, !text.isEmpty {
+        let line = AVSpeechUtterance(string: text)
+        line.voice = AVSpeechSynthesisVoice(language: "en-US")
+        line.rate = 0.43
+        narration = line
+        music?.pause()
+        voice.speak(line)
+      } else {
+        _ = resumeMusic()
+      }
+    case "rallyEngine":
+      drive(arguments)
+    case "rallySound":
+      rallyPlayer?.stop()
+      rallyPlayer = nil
+      if let cue = arguments as? String, let url = rallyURLs[cue], narration == nil {
+        rallyPlayer = try? AVAudioPlayer(contentsOf: url)
+        rallyPlayer?.volume = 0.48
+        rallyPlayer?.play()
+      }
+    case "music":
+      let level = (arguments as? NSNumber)?.floatValue ?? 0
+      musicLevel = min(100, max(0, level)) / 100
+      if musicLevel == 0 {
+        music?.pause()
+      } else {
+        if music == nil, let url = musicURL {
+          music = try? AVAudioPlayer(contentsOf: url)
+          music?.numberOfLoops = -1
+        }
+        return resumeMusic()
+      }
+    default: return false
+    }
+    return true
+  }
+
+
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
     finishNarration(utterance)
   }
@@ -159,8 +227,10 @@ extension AppDelegate: AVSpeechSynthesizerDelegate {
     finishNarration(utterance)
   }
   private func finishNarration(_ utterance: AVSpeechUtterance) {
-    guard narration === utterance else { return }
-    narration = nil
-    _ = resumeMusic()
+    queue.async {
+      guard self.narration === utterance else { return }
+      self.narration = nil
+      _ = self.resumeMusic()
+    }
   }
 }

@@ -311,7 +311,10 @@ class _SprintPageState extends State<SprintPage> with WidgetsBindingObserver {
       icon: const Icon(Icons.bolt_rounded),
       label: const Text('Start timed quiz'),
     ),
-    caption('Prefer more time? Untimed quizzes count too.'),
+    TextButton(
+      onPressed: () => Navigator.pop(context, false),
+      child: const Text('Try an untimed quiz'),
+    ),
   ];
   List<Widget> results(Sprint g, bool still) => [
     Cheer(mascot: p.mascot, still: still, win: g.won),

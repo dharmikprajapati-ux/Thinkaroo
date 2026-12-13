@@ -103,7 +103,7 @@ class _LessonState extends State<Lesson> {
   int? get selection => progress.selection;
   int get removed => quiz ? 0 : progress.removed;
   bool failed = false;
-  bool home = true;
+  bool home = true, playHub = false;
   final name = TextEditingController();
   void enter(Mode selected) {
     save(() {
@@ -140,11 +140,16 @@ class _LessonState extends State<Lesson> {
       recent =
           widget.store?.recent().map((r) => r.session).toList() ?? [session];
       suggested = recommend(recent);
-      if (check != null) {
-        final wait = check!.due.difference(widget.store!.now());
-        if (wait > Duration.zero) {
-          timer = Timer(wait, () => setState(refreshCheck));
-        }
+      final waits = [
+        if (check != null) check!.due.difference(widget.store!.now()),
+        for (final f in progress.sets)
+          if (f.completed != null && f.checked == null)
+            DateTime.fromMillisecondsSinceEpoch(f.completed!)
+                .add(const Duration(hours: 48))
+                .difference(DateTime.now()),
+      ].where((d) => d > Duration.zero).toList()..sort();
+      if (waits.isNotEmpty) {
+        timer = Timer(waits.first, () => setState(refreshCheck));
       }
     } catch (_) {
       failed = true;
@@ -173,66 +178,59 @@ class _LessonState extends State<Lesson> {
     return OutlinedButton.icon(
       icon: const Icon(Icons.timer_outlined),
       label: const Text('Try one on your own'),
-      onPressed: () async {
-        final s = task.story;
-        final answer = await showDialog<int>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            scrollable: true,
-            title: const Text('One try • No hints'),
-            content: Text(s.text, style: const TextStyle(fontSize: 22)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Later'),
-              ),
-              for (final v in s.choices)
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, v),
-                  child: Text('$v'),
-                ),
-            ],
-          ),
-        );
-        if (!mounted || answer == null) return;
-        try {
-          db.completeCheck(task, answer);
-        } catch (_) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Check not saved. Please try again.')),
-          );
-          setState(refreshCheck);
-          return;
-        }
-        setState(refreshCheck);
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(
-              answer == s.answer ? 'You got it!' : 'Let’s look together.',
-            ),
-            content: Text(s.worked),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Done'),
-              ),
-            ],
-          ),
-        );
-      },
+      onPressed: () => showCheck(task),
     );
   }
 
-  String historyTitle(Result r) {
-    if (r.session.assignment != null) return 'Assignment';
-    if (r.session.focus != null) return 'Focused practice';
-    if (r.practiceDate == null) {
-      return r.session.mode == Mode.quiz ? 'Quiz' : 'Practice';
+  Future<void> showCheck(FollowUp task) async {
+    final db = widget.store!;
+
+    final s = task.story;
+    final answer = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('One try • No hints'),
+        content: Text(s.text, style: const TextStyle(fontSize: 22)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Later'),
+          ),
+          for (final v in s.choices)
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, v),
+              child: Text('$v'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || answer == null) return;
+    try {
+      db.completeCheck(task, answer);
+    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Check not saved. Please try again.')),
+      );
+      setState(refreshCheck);
+      return;
     }
-    return r.date.difference(r.practiceDate!) > const Duration(hours: 72)
-        ? 'Independent check (late)'
-        : 'Independent check';
+    setState(refreshCheck);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          answer == s.answer ? 'You got it!' : 'Let’s look together.',
+        ),
+        content: Text(s.worked),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
   }
 
   void save(VoidCallback change) {
@@ -546,7 +544,18 @@ class _LessonState extends State<Lesson> {
     setState(() {});
   }
 
-  Future<void> library([int? unit]) async {
+  Future<void> library([
+    int? unit,
+    int? lesson,
+    FocusSet? practice,
+    bool quiz = false,
+  ]) async {
+    if (quiz && unit != null) {
+      final r = progress.course[unit - 1];
+      if (!r.active && !r.finished) {
+        save(() => r.startRound(unit));
+      }
+    }
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -556,6 +565,9 @@ class _LessonState extends State<Lesson> {
             widget.store?.save(progress);
           },
           resume: unit,
+          lesson: lesson,
+          practice: practice,
+          quiz: quiz,
           speak: widget.store == null || progress.muted
               ? null
               : (text) => audio("speak", text),
@@ -563,7 +575,7 @@ class _LessonState extends State<Lesson> {
       ),
     );
     if (widget.store != null && mounted) audio("speak", "");
-    if (mounted) setState(() {});
+    if (mounted) setState(refreshCheck);
   }
 
   Widget dashboard(bool small) {
@@ -592,7 +604,16 @@ class _LessonState extends State<Lesson> {
     final next = path?.lessons
         .where((g) => !path.completed.contains(g))
         .firstOrNull;
-    final courseDraft = p.course.indexWhere((r) => r.active);
+    final drafts = p.course.where((r) => r.active).toList()
+      ..sort((a, b) => b.touched.compareTo(a.touched));
+    final courseDraft = drafts.isEmpty ? -1 : p.course.indexOf(drafts.first);
+    final lessonDraft = p.lessonDraft;
+    final pending = p.pendingSet;
+    final dueSkill = p.sets.where((s) => s.due(DateTime.now())).firstOrNull;
+    final offer = p.suggestion;
+    final latest = p.reports.firstOrNull;
+    bool recommending = false;
+    String cta = 'Let’s go';
     final chapterIndex = p.course.indexWhere(
       (r) => r.done.length < 5 || r.scores.isEmpty,
     );
@@ -608,6 +629,9 @@ class _LessonState extends State<Lesson> {
     } else if (courseDraft >= 0) {
       task = 'Resume ${units[courseDraft]}';
       launch = () => library(courseDraft + 1);
+    } else if (lessonDraft != null) {
+      task = 'Continue ${taskFor(lessonDraft[0], lessonDraft[1], 0).topic}';
+      launch = () => library(lessonDraft[0], lessonDraft[1]);
     } else if (draft != null) {
       task = 'Resume ${draft.addition ? 'addition' : 'Pond pals'} quiz';
       launch = () => chapter(draft, test: true);
@@ -617,12 +641,35 @@ class _LessonState extends State<Lesson> {
         p.startAssignment();
         home = false;
       });
+    } else if (pending != null || dueSkill != null) {
+      final f = pending ?? dueSkill!;
+      task =
+          '${f.completed != null
+              ? "One on your own"
+              : f.assigned
+              ? "My assignment"
+              : "Keep practicing"} • ${f.title}';
+      launch = () => library(f.unit, null, f);
     } else if (due) {
       task = 'Try one on your own';
-      launch = () => enter(Mode.practice);
+      launch = () => showCheck(check!);
+    } else if (offer != null) {
+      recommending = true;
+      task = offer.focus!.title;
+      cta = 'Practice 3';
+      launch = () => library(offer.unit, null, offer.focus);
     } else if (chapterIndex >= 0) {
-      task = '${badges[chapterIndex]}  ${units[chapterIndex]}';
-      launch = () => library(chapterIndex + 1);
+      final u = chapterIndex + 1;
+      final j = List.generate(
+        5,
+        (i) => i,
+      ).where((i) => !p.course[chapterIndex].done.contains(i)).firstOrNull;
+      task = j == null
+          ? 'Quiz • ${units[chapterIndex]}'
+          : u == 1 && j == 0
+          ? 'Help the frogs hop on'
+          : taskFor(u, j, 0).topic;
+      launch = () => library(u, j, null, j == null);
     } else if (path != null && next != null) {
       task = next.title;
       launch = () => chapter(path, goal: next);
@@ -631,6 +678,34 @@ class _LessonState extends State<Lesson> {
       launch = () => enter(Mode.practice);
     }
     return Scaffold(
+      bottomNavigationBar: intro
+          ? null
+          : NavigationBar(
+              selectedIndex: playHub ? 2 : 0,
+              backgroundColor: Colors.white,
+              indicatorColor: const Color(0xffc9f4e8),
+              onDestinationSelected: (i) {
+                if (i == 1) {
+                  library();
+                } else {
+                  setState(() => playHub = i == 2);
+                }
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.wb_sunny_rounded),
+                  label: 'Today',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.map_rounded),
+                  label: 'Chapters',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.sports_esports_rounded),
+                  label: 'Play',
+                ),
+              ],
+            ),
       body: CustomPaint(
         painter: const Landscape(),
         child: SafeArea(
@@ -659,18 +734,31 @@ class _LessonState extends State<Lesson> {
                             SizedBox(
                               height: 150,
                               width: double.infinity,
-                              child: CustomPaint(
-                                painter: const Landscape(pond: true),
-                                child: Center(
-                                  child: IconButton(
-                                    tooltip: 'Pick a buddy',
-                                    onPressed: chooseMascot,
-                                    icon: SizedBox.square(
-                                      dimension: 98,
-                                      child: avatar(p.mascot),
+                              child: ClipRect(
+                                child: CustomPaint(
+                                  painter: const Landscape(pond: true),
+                                  child: Center(
+                                    child: IconButton(
+                                      tooltip: 'Pick a buddy',
+                                      onPressed: chooseMascot,
+                                      icon: SizedBox.square(
+                                        dimension: 98,
+                                        child: avatar(p.mascot),
+                                      ),
                                     ),
                                   ),
                                 ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  welcome(name.text);
+                                  if (!failed) library(1, 0);
+                                },
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: const Text('Play with Pip'),
                               ),
                             ),
                             TextButton.icon(
@@ -684,7 +772,7 @@ class _LessonState extends State<Lesson> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   const Text(
-                                    'What should I call you?',
+                                    'Your nickname (optional)',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: 26,
@@ -713,108 +801,22 @@ class _LessonState extends State<Lesson> {
                                     icon: const Icon(Icons.play_arrow_rounded),
                                     label: const Text('Let’s play'),
                                   ),
-                                  TextButton(
-                                    onPressed: () => welcome('Pip'),
-                                    child: const Text('Use Pip'),
-                                  ),
                                 ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ] else ...[
-                      Container(
-                        padding: EdgeInsets.all(small ? 18 : 26),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(28),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xff133653), Color(0xff006f70)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Hi, ${p.driver}!',
-                                    style: TextStyle(
-                                      fontSize: small ? 28 : 36,
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '★ ${p.stars}',
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    color: Color(0xffffdf88),
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'UP NEXT',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          letterSpacing: 1.5,
-                                          color: Color(0xff86efdb),
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      Text(
-                                        task,
-                                        style: const TextStyle(
-                                          fontSize: 20,
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: const Color(
-                                            0xffffd36c,
-                                          ),
-                                          foregroundColor: ink,
-                                        ),
-                                        onPressed: launch,
-                                        icon: const Icon(
-                                          Icons.play_arrow_rounded,
-                                        ),
-                                        label: const Text('Let’s go'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                CircleAvatar(
-                                  radius: small ? 42 : 58,
-                                  backgroundColor: const Color(0xffd7faf0),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: avatar(p.mascot),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                    ] else if (playHub) ...[
+                      const Text(
+                        'Choose a game',
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                          color: ink,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       modes(),
                       const SizedBox(height: 12),
                       SubtractionTile(
@@ -825,33 +827,38 @@ class _LessonState extends State<Lesson> {
                             : (text) => audio('speak', text),
                       ),
                       GardenTile(p.garden, still: still, open: visitGarden),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 14),
-                        child: Text(
-                          'My chapters',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 21,
-                            color: ink,
-                          ),
-                        ),
-                      ),
+                      const SizedBox(height: 12),
                       FilledButton.icon(
-                        onPressed: () => library(),
-                        icon: const Icon(Icons.map_rounded),
-                        label: const Text('Explore 13 chapters'),
+                        onPressed: sprint,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xff5946aa),
+                        ),
+                        icon: const Icon(
+                          Icons.bolt_rounded,
+                          color: Color(0xffffd066),
+                        ),
+                        label: const Text('Star Sprint'),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          '${p.course.fold<int>(0, (count, r) => count + r.done.length)} of 65 lessons complete',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: ink,
-                          ),
+                      const SizedBox(height: 12),
+                      Text(
+                        p.rallyStatus,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: ink,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
+
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Extra story practice',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                          color: ink,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 720),
                         child: LayoutBuilder(
@@ -878,33 +885,157 @@ class _LessonState extends State<Lesson> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: sprint,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xff5946aa),
+                    ] else ...[
+                      Container(
+                        padding: EdgeInsets.all(small ? 18 : 28),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(30),
+                          gradient: const LinearGradient(
+                            colors: [Color(0xff143955), Color(0xff006e66)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
                         ),
-                        icon: const Icon(
-                          Icons.bolt_rounded,
-                          color: Color(0xffffd066),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Hi, ${p.driver}!',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: small ? 27 : 34,
+                                    ),
+                                  ),
+                                ),
+                                CircleAvatar(
+                                  backgroundColor: const Color(0xffe0fff4),
+                                  radius: 27,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: avatar(p.mascot),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              recommending ? 'FROM YOUR LAST QUIZ' : 'UP NEXT',
+                              style: const TextStyle(
+                                color: Color(0xffa5f5db),
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.4,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              task,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: SizedBox(
+                                height: small ? 116 : 174,
+                                child: CustomPaint(
+                                  painter: const Landscape(pond: true),
+                                  child: Center(
+                                    child: Text(
+                                      recommending
+                                          ? offer!.unit == 1 &&
+                                                    offer.targets.first == 2
+                                                ? '🐦   🐦   🐦'
+                                                : badges[offer.unit - 1]
+                                          : task.contains('frogs')
+                                          ? '🐸   🐸'
+                                          : p.mascot.isEmpty
+                                          ? '🌟'
+                                          : p.mascot,
+                                      style: TextStyle(
+                                        fontSize: small ? 32 : 46,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: launch,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xffffd36c),
+                                foregroundColor: ink,
+                                minimumSize: const Size(0, 56),
+                              ),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: Text(
+                                cta,
+                                style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            if (recommending)
+                              TextButton(
+                                onPressed: () =>
+                                    save(() => offer!.dismissed = true),
+                                child: const Text(
+                                  'Choose something else',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                          ],
                         ),
-                        label: const Text('Star Sprint'),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        p.rallyStatus,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w800,
+                      const SizedBox(height: 14),
+                      if (latest != null)
+                        Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          child: ListTile(
+                            leading: const Icon(
+                              Icons.auto_stories_rounded,
+                              color: teal,
+                            ),
+                            title: Text(
+                              p.course[latest.unit - 1].active
+                                  ? 'Resume quiz'
+                                  : 'Last quiz • ${latest.score} right out of 10',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: ink,
+                              ),
+                            ),
+                            subtitle: Text(units[latest.unit - 1]),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => library(latest.unit, null, null, true),
+                          ),
                         ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => library(),
+                        icon: const Icon(Icons.map_rounded),
+                        label: const Text('Explore 13 chapters'),
                       ),
-                      if (widget.store != null)
-                        TextButton.icon(
-                          onPressed: history,
-                          icon: const Icon(Icons.history),
-                          label: const Text('History'),
+                      if (p.subtraction.answers.isNotEmpty &&
+                          !p.subtraction.finished)
+                        SubtractionTile(
+                          p,
+                          () => widget.store?.save(p),
+                          speak: widget.store == null || p.muted
+                              ? null
+                              : (text) => audio('speak', text),
                         ),
+                      if (p.garden.active)
+                        GardenTile(p.garden, still: still, open: visitGarden),
                     ],
                   ],
                 ),
@@ -1029,6 +1160,7 @@ class _LessonState extends State<Lesson> {
     if (!mounted) return;
     setState(() {});
     if (openRace == true && progress.unlocked) race();
+    if (openRace == false) enter(Mode.quiz);
   }
 
   Future<void> race() async {
@@ -1080,19 +1212,25 @@ class _LessonState extends State<Lesson> {
       if (mounted && start == true) await sprint();
       return;
     }
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => RacePage(
-          garage: progress.garage,
-          save: () => widget.store?.save(progress),
-          muted: progress.muted,
-          still: still,
-          driver: progress.driver,
-          mascot: progress.mascot,
+    final pauseMusic = progress.music && !progress.muted;
+    if (pauseMusic) audio('music', 0);
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => RacePage(
+            garage: progress.garage,
+            save: () => widget.store?.save(progress),
+            muted: progress.muted,
+            still: progress.still,
+            driver: progress.driver,
+            mascot: progress.mascot,
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted && pauseMusic) syncMusic();
+    }
   }
 
   Widget modes() => Container(
@@ -1176,38 +1314,6 @@ class _LessonState extends State<Lesson> {
       ),
     ),
   );
-
-  void history() {
-    try {
-      final entries = widget.store!.recent();
-      showModalBottomSheet<void>(
-        context: context,
-        builder: (context) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(title: Text('Recent sessions')),
-              if (entries.isEmpty)
-                const ListTile(title: Text('Finish a session to see it here.')),
-              for (final r in entries)
-                ListTile(
-                  title: Text(
-                    '${historyTitle(r)} · ${MaterialLocalizations.of(context).formatMediumDate(r.date)}',
-                  ),
-                  subtitle: Text(
-                    'First try: ${r.session.firstScore}/${r.session.attempts.length}   ·   Final: ${r.session.score}/${r.session.attempts.length}',
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    } catch (_) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Could not read history.')));
-    }
-  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -1332,12 +1438,6 @@ class _LessonState extends State<Lesson> {
                                     ),
                                   ),
                                   SizedBox(height: small ? 8 : 18),
-                                  if (widget.store != null)
-                                    TextButton.icon(
-                                      onPressed: history,
-                                      icon: const Icon(Icons.history_rounded),
-                                      label: const Text('History'),
-                                    ),
                                   SizedBox(height: small ? 12 : 44),
                                 ],
                               ],

@@ -69,9 +69,11 @@ class CardTask {
     this.reason,
     this.options, {
     required this.model,
+    this.token,
   });
   final String topic, tip, ask, key, reason;
   final LessonModel model;
+  final String? token;
   final List<String> options;
 }
 
@@ -734,8 +736,52 @@ class UnitRecord {
   final scores = <int>[];
   final responses = <int>[];
   int seed = 0;
-  bool get finished => responses.length == 10;
-  bool get active => responses.isNotEmpty && !finished;
+  final first = <int>[];
+  final reports = <ChapterReport>[];
+  int cursor = 0, touched = 0;
+  int? draft;
+  bool finished = false;
+  final practiceStatus = <int, String>{};
+  int get answered => responses.where((v) => v >= 0).length;
+  bool correct(int unit, int index, [List<int>? selections]) {
+    final choice = (selections ?? responses)[index];
+    final q = quiz(unit, index);
+    return choice >= 0 && q.options[choice] == q.key;
+  }
+
+  void move(int index) {
+    cursor = index;
+    draft = index < responses.length && responses[index] >= 0
+        ? responses[index]
+        : null;
+    touched = DateTime.now().microsecondsSinceEpoch;
+  }
+
+  void commit(int unit, {bool skip = false}) {
+    if (finished || cursor >= 10) return;
+    final value = skip ? -1 : draft!;
+    if (value >= 0) {
+      RangeError.checkValidIndex(value, quiz(unit, cursor).options);
+    }
+    if (cursor == responses.length) {
+      first.add(value);
+      responses.add(value);
+    } else {
+      responses[cursor] = value;
+    }
+    move(cursor + 1);
+  }
+
+  void submit(int unit) {
+    if (finished || responses.length != 10) return;
+    finished = true;
+    final report = ChapterReport.fromQuiz(this, unit);
+    scores.add(report.score);
+    reports.add(report);
+  }
+
+  bool get active =>
+      (responses.isNotEmpty || draft != null || touched != 0) && !finished;
   // Save the draw, including order, so reloads and review use the same keys.
   final _draw = <(int, int)>[];
   bool _legacy = false;
@@ -756,6 +802,9 @@ class UnitRecord {
     final random = Random(seed);
     final used = <String>{};
     responses.clear();
+    first.clear();
+    finished = false;
+    move(0);
     _legacy = false;
     _draw.clear();
     for (int pass = 0; pass < 2; pass++) {
@@ -786,18 +835,19 @@ class UnitRecord {
     if (finished) throw StateError('Already scored');
     final q = quiz(unit, responses.length);
     RangeError.checkValidIndex(choice, q.options);
-    responses.add(choice);
-    if (finished) {
-      scores.add(
-        [
-          for (final (i, v) in responses.indexed)
-            quiz(unit, i).options[v] == quiz(unit, i).key,
-        ].where((v) => v).length,
-      );
-    }
+    draft = choice;
+    commit(unit);
+    if (cursor == 10) submit(unit);
   }
 
-  Map<String, Object> encode() => {
+  Map<String, Object?> encode() => {
+    'first': first,
+    'cursor': cursor,
+    'draft': draft,
+    'finished': finished,
+    'touched': touched,
+    'reports': [for (final r in reports) r.encode()],
+    'status': {for (final e in practiceStatus.entries) '${e.key}': e.value},
     'done': done.toList(),
     'scores': scores,
     'answers': responses,
@@ -811,10 +861,236 @@ class UnitRecord {
     done.addAll((data['done'] as List).cast<int>());
     scores.addAll((data['scores'] as List).cast<int>());
     responses.addAll((data['answers'] as List).cast<int>());
+    first.addAll((data['first'] as List?)?.cast<int>() ?? responses);
+    cursor = data['cursor'] ?? responses.length;
+    draft = data['draft'];
+    touched = data['touched'] ?? 0;
+    finished = data['finished'] ?? responses.length == 10;
+    for (final row in data['reports'] ?? []) {
+      reports.add(ChapterReport.restore(row));
+    }
+    for (final e in (data['status'] as Map? ?? {}).entries) {
+      practiceStatus[int.parse(e.key)] = e.value;
+    }
     seed = data['seed'];
     _legacy = data['drawV2'] == null && responses.isNotEmpty;
     for (final pair in data['drawV2'] ?? []) {
       _draw.add((pair[0] as int, pair[1] as int));
     }
   }
+}
+
+// A compact record survives the next draw. -1 means skipped.
+class ChapterReport {
+  final int unit, date;
+  final List<int> goals, variants, first, finals;
+  final bool legacy;
+  bool dismissed = false;
+  FocusSet? focus;
+  ChapterReport(
+    this.unit,
+    this.date,
+    this.goals,
+    this.variants,
+    this.first,
+    this.finals,
+    this.legacy,
+  );
+  factory ChapterReport.fromQuiz(UnitRecord r, int unit) {
+    final report = ChapterReport(
+      unit,
+      DateTime.now().millisecondsSinceEpoch,
+      List.generate(10, r.goalAt),
+      List.generate(
+        10,
+        (i) => r._draw.isEmpty ? r.seed + i ~/ 5 : r._draw[i].$2,
+      ),
+      [...r.first],
+      [...r.responses],
+      r._legacy,
+    );
+    if (report.misses.isNotEmpty) {
+      report.focus = FocusSet.draw(unit, report.targets, report.date, {
+        for (int i = 0; i < 10; i++) report.item(i).ask,
+      });
+    }
+    return report;
+  }
+  CardTask item(int i) => taskFor(unit, goals[i], variants[i], legacy: legacy);
+  bool right(int i, List<int> values) {
+    final q = item(i);
+    return values[i] >= 0 && q.options[values[i]] == q.key;
+  }
+
+  int get score => 10 - misses.length;
+  int get initial => [
+    for (int i = 0; i < 10; i++)
+      if (right(i, first)) i,
+  ].length;
+  List<int> get misses => [
+    for (int i = 0; i < 10; i++)
+      if (!right(i, finals)) i,
+  ];
+  List<int> get targets {
+    final all = [for (final i in misses) goals[i]];
+    for (final g in all) {
+      if (all.where((v) => g == v).length >= 2) return [g];
+    }
+    return all;
+  }
+
+  String get finding {
+    if (misses.isEmpty) return 'All 10 correct';
+    final focusGoals = targets;
+    final relevant = misses.where((i) => focusGoals.contains(goals[i]));
+    final skipped = relevant.where((i) => finals[i] < 0).length;
+    final other = misses.length - relevant.length;
+    final topic = targets.length == 1
+        ? taskFor(unit, targets.first, 0).topic
+        : 'Mixed review';
+    return [
+      topic,
+      if (relevant.length > skipped) '${relevant.length - skipped} missed',
+      if (skipped > 0) '$skipped skipped',
+      if (other > 0) '$other other',
+    ].join(' • ');
+  }
+
+  Map encode() => {
+    'u': unit,
+    'at': date,
+    'goals': goals,
+    'draw': variants,
+    'first': first,
+    'final': finals,
+    'legacy': legacy,
+    'dismissed': dismissed,
+    'focus': focus?.encode(),
+  };
+  factory ChapterReport.restore(Map m) =>
+      ChapterReport(
+          m['u'],
+          m['at'],
+          List<int>.from(m['goals']),
+          List<int>.from(m['draw']),
+          List<int>.from(m['first']),
+          List<int>.from(m['final']),
+          m['legacy'],
+        )
+        ..dismissed = m['dismissed']
+        ..focus = m['focus'] == null ? null : FocusSet.restore(m['focus']);
+}
+
+class FocusSet {
+  final int unit;
+  final List<int> goals, seeds;
+  final List<bool> repeats;
+  bool assigned = false;
+  int? wrong, selected, completed, checked;
+  bool? passed;
+  final outcomes = <String>[];
+  FocusSet(this.unit, this.goals, this.seeds, this.repeats);
+  factory FocusSet.draw(
+    int unit,
+    List<int> targets,
+    int seed,
+    Set<String> used,
+  ) {
+    final rng = Random(seed);
+    final goals = [for (int i = 0; i < 4; i++) targets[i % targets.length]];
+    final set = FocusSet(unit, goals, [], []);
+    for (final g in goals) {
+      int v = rng.nextInt(1000000);
+      for (int i = 0; i < 64 && used.contains(taskFor(unit, g, v).ask); i++) {
+        v++;
+      }
+      set.seeds.add(v);
+      set.repeats.add(!used.add(taskFor(unit, g, v).ask));
+    }
+    return set;
+  }
+  CardTask item(int i) {
+    final q = taskFor(unit, goals[i], seeds[i]);
+    if (unit != 1 || goals[i] != 2 || i == 0) return q;
+    final b = q.model.b, total = q.model.a + b;
+    final (token, story) = switch (i) {
+      1 => ('🐸', '$total frogs sit on a log. $b hop off. How many stay?'),
+      2 => ('🐟', '$total fish swim together. $b swim away. How many stay?'),
+      _ => ('🐰', '$total rabbits play. $b hop home. How many stay?'),
+    };
+    return CardTask(
+      q.topic,
+      q.tip,
+      story,
+      q.key,
+      q.reason,
+      q.options,
+      model: q.model,
+      token: token,
+    );
+  }
+
+  String get title =>
+      goals.toSet().length == 1 ? item(0).topic : 'Mixed review';
+  bool get started =>
+      assigned || outcomes.isNotEmpty || wrong != null || selected != null;
+  bool due(DateTime now) =>
+      completed != null &&
+      checked == null &&
+      now.millisecondsSinceEpoch >=
+          completed! + const Duration(hours: 48).inMilliseconds;
+  int get independent => outcomes.where((v) => v == 'On my own').length;
+  void answer(DateTime now) {
+    if (selected == null || checked != null) return;
+    final q = item(outcomes.length);
+    final right = q.options[selected!] == q.key;
+    if (completed != null) {
+      if (!due(now)) return;
+      passed = right;
+      checked = now.millisecondsSinceEpoch;
+    } else if (!right && wrong == null) {
+      wrong = selected;
+      selected = null;
+      return;
+    } else {
+      outcomes.add(
+        !right
+            ? 'Tried'
+            : wrong == null
+            ? 'On my own'
+            : 'With help',
+      );
+      if (outcomes.length == 3) completed = now.millisecondsSinceEpoch;
+    }
+    selected = null;
+    wrong = null;
+  }
+
+  Map encode() => {
+    'u': unit,
+    'g': goals,
+    's': seeds,
+    'repeat': repeats,
+    'assigned': assigned,
+    'wrong': wrong,
+    'selected': selected,
+    'completed': completed,
+    'checked': checked,
+    'passed': passed,
+    'outcomes': outcomes,
+  };
+  factory FocusSet.restore(Map m) =>
+      FocusSet(
+          m['u'],
+          List<int>.from(m['g']),
+          List<int>.from(m['s']),
+          List<bool>.from(m['repeat']),
+        )
+        ..assigned = m['assigned']
+        ..wrong = m['wrong']
+        ..selected = m['selected']
+        ..completed = m['completed']
+        ..checked = m['checked']
+        ..passed = m['passed']
+        ..outcomes.addAll(List<String>.from(m['outcomes']));
 }

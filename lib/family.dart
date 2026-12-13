@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'learning.dart';
 import 'progress.dart';
+import 'course.dart';
+import 'lesson_visual.dart';
 
 const device = MethodChannel('thinkaroo/family');
 
@@ -27,6 +29,25 @@ Future<void> openFamily(BuildContext context, ProgressStore db) async {
     );
   } catch (_) {
     if (context.mounted) notifyUser(context, 'Could not open the parent area.');
+  }
+}
+
+Future<bool> approveRaceTime(BuildContext context) async {
+  try {
+    final exists = await device.invokeMethod<bool>('hasPin');
+    if (!context.mounted) return false;
+    if (exists != true) {
+      notifyUser(context, 'Ask a grown-up to set up a PIN in Parents first.');
+      return false;
+    }
+    return await showDialog<bool>(
+          context: context,
+          builder: (_) => const _Gate(true),
+        ) ==
+        true;
+  } catch (_) {
+    if (context.mounted) notifyUser(context, 'Could not check the parent PIN.');
+    return false;
   }
 }
 
@@ -247,6 +268,10 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
 
   void assign(Topic choice) {
     final next = db.load();
+    if (next.pendingSet != null) {
+      notifyUser(context, "Finish the current chapter set first.");
+      return;
+    }
     if (next.queued != null) {
       notifyUser(context, 'Remove the waiting set before assigning another.');
       return;
@@ -291,6 +316,192 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
       builder: (_) => _MarkEditor(old, marks, db.now()),
     );
     if (mark != null && mounted) update(() => db.changeMark(mark));
+  }
+
+  String day(int millis) =>
+      MaterialLocalizations.of(context)
+          .formatMediumDate(DateTime.fromMillisecondsSinceEpoch(millis));
+  Widget focusPreview(FocusSet f, {bool custom = false}) {
+    final busy =
+        progress.pendingSet != null ||
+        progress.queued != null ||
+        (progress.sessions[Mode.practice]!.assignment != null &&
+            !progress.sessions[Mode.practice]!.submitted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (f.completed != null) ...[
+          Text('Practice • ${f.independent}/3 on the first try'),
+          Text(f.outcomes.join(' · ')),
+          if (f.checked == null)
+            Text(
+              '${f.repeats.last ? "Review" : "Independent check"} • ${f.due(db.now()) ? "Ready now" : day(f.completed! + const Duration(hours: 48).inMilliseconds)}',
+            )
+          else
+            Text(
+              '${f.repeats.last ? "Repeated item" : "Independent check"} • ${f.passed! ? "1/1" : "0/1"} • ${day(f.checked!)}${f.checked! - f.completed! > const Duration(hours: 72).inMilliseconds ? " • Late" : ""}',
+            ),
+        ] else if (f.started)
+          Text(
+            '${f.assigned ? "Assigned" : "In progress"} • ${f.title} • ${f.outcomes.length}/3 finished',
+          )
+        else ...[
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('Preview • ${f.title}'),
+            children: [
+              for (int i = 0; i < 3; i++) ...[
+                Text(
+                  '${i + 1}. ${f.item(i).prompt}${f.repeats[i] ? " (review)" : ""}',
+                ),
+                LessonVisual(f.item(i), still: true),
+                Text('Answer • ${f.item(i).key}'),
+                const Divider(),
+              ],
+            ],
+          ),
+          if (!busy)
+            FilledButton.icon(
+              icon: const Icon(Icons.send_rounded),
+              label: const Text('Assign 3 questions'),
+              onPressed: () {
+                final next = Progress.decode(progress.encode());
+                final target = custom
+                    ? f
+                    : next
+                          .reports[progress.reports.indexWhere(
+                            (r) => r.focus == f,
+                          )]
+                          .focus!;
+                target.assigned = true;
+                if (custom) next.assignments.add(target);
+                update(() => db.save(next));
+              },
+            )
+          else
+            const Text('Finish the current set before assigning another.'),
+        ],
+      ],
+    );
+  }
+
+  String historyTitle(Result r) {
+    if (r.session.assignment != null) return 'Assignment';
+    if (r.session.focus != null) return 'Focused practice';
+    if (r.practiceDate == null) {
+      return r.session.mode == Mode.quiz ? 'Quiz' : 'Practice';
+    }
+    return r.date.difference(r.practiceDate!) > const Duration(hours: 72)
+        ? 'Independent check (late)'
+        : 'Independent check';
+  }
+
+  Widget reportCard(ChapterReport report) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        '${units[report.unit - 1]} • ${day(report.date)}',
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      Text(
+        '${report.score}/10 correct',
+        style: const TextStyle(
+          fontSize: 25,
+          fontWeight: FontWeight.w900,
+          color: Color(0xff00695f),
+        ),
+      ),
+      Text('First try ${report.initial}/10 • ${report.finding}'),
+      if (report.misses.isNotEmpty)
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('See what was missed'),
+          children: [
+            for (final i in report.misses)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(report.item(i).ask),
+                subtitle: Text(
+                  '${report.finals[i] < 0 ? "Skipped" : "Chose ${report.item(i).options[report.finals[i]]}"}  •  Answer ${report.item(i).key}',
+                ),
+              ),
+          ],
+        ),
+      if (report.focus case final f?) focusPreview(f),
+    ],
+  );
+  int? chosenUnit;
+  FocusSet? preview;
+  Widget chapterPanel() {
+    final reports = progress.reports;
+    return panel(
+      '${progress.driver}’s learning',
+      Icons.menu_book_rounded,
+      const Color(0xff00695f),
+      [
+        if (reports.isEmpty)
+          const Text('Finish a chapter quiz to see which skill to practice.')
+        else
+          reportCard(reports.first),
+        if (progress.pendingSet case final f?)
+          if (reports.isEmpty || reports.first.focus != f) focusPreview(f),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('All 13 chapters'),
+          children: [
+            for (final (i, r) in progress.course.indexed)
+              ExpansionTile(
+                title: Text('${i + 1}. ${units[i]}'),
+                subtitle: Text(
+                  '${r.done.length}/5 visited${r.scores.isEmpty ? "" : " • Last quiz ${r.scores.last}/10"}',
+                ),
+                children: [
+                  if (r.scores.length > r.reports.length)
+                    Text(
+                      'Earlier scores • ${r.scores.take(r.scores.length - r.reports.length).join(", ")} out of 10',
+                    ),
+                  for (int j = 0; j < 5; j++)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(taskFor(i + 1, j, 0).topic),
+                      subtitle: Text(
+                        r.practiceStatus[j] ??
+                            (r.done.contains(j) ? 'Visited' : 'Not yet tried'),
+                      ),
+                      trailing: const Icon(Icons.preview_outlined),
+                      onTap: () => setState(() {
+                        chosenUnit = i;
+                        preview = FocusSet.draw(
+                          i + 1,
+                          [j],
+                          DateTime.now().microsecondsSinceEpoch,
+                          {
+                            for (final result in r.reports)
+                              for (int k = 0; k < 10; k++) result.item(k).ask,
+                          },
+                        );
+                      }),
+                    ),
+                  if (chosenUnit == i && preview != null && !preview!.assigned)
+                    focusPreview(preview!, custom: true),
+                  for (final report in r.reports.reversed) reportCard(report),
+                ],
+              ),
+          ],
+        ),
+        if (progress.assignments.isNotEmpty)
+          ExpansionTile(
+            title: const Text('Assigned chapter work'),
+            children: [
+              for (final f in progress.assignments.reversed) ...[
+                Text(f.title),
+                focusPreview(f),
+                const Divider(),
+              ],
+            ],
+          ),
+      ],
+    );
   }
 
   Widget panel(
@@ -476,6 +687,7 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                     'Grade 1 math   •   Local demo   •   Use fictional results only',
                   ),
                 ),
+                chapterPanel(),
                 panel(
                   'School results',
                   Icons.school_rounded,
@@ -557,6 +769,20 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                     const SizedBox(height: 12),
                     evidence(Topic.subtract),
                     evidence(Topic.add),
+                    ExpansionTile(
+                      title: const Text('Recent story sessions'),
+                      children: [
+                        for (final r in runs)
+                          ListTile(
+                            title: Text(
+                              '${historyTitle(r)} • ${day(r.date.millisecondsSinceEpoch)}',
+                            ),
+                            subtitle: Text(
+                              'First try ${r.session.firstScore}/${r.session.attempts.length} • Final ${r.session.score}/${r.session.attempts.length}',
+                            ),
+                          ),
+                      ],
+                    ),
                     const Divider(),
                     const Text(
                       'Independent checks',

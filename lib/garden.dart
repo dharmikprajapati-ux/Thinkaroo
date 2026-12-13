@@ -72,7 +72,7 @@ class Garden {
       for (int i = 0; i < 10; i++) {
         final q = record.quiz(unit, i);
         recent.add(q.ask);
-        if (record.finished && q.options[record.responses[i]] != q.key) {
+        if (record.finished && !record.correct(unit, i)) {
           focus.add(record.goalAt(i));
         }
       }

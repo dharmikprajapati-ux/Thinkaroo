@@ -56,7 +56,8 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await tap('Use Pip');
+      await tap('Let’s play');
+      await tap('Play');
       await tap('Practice');
       await tap('8');
       await tap('Check');

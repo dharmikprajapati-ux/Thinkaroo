@@ -1,7 +1,10 @@
 # Thinkaroo handoff
 
+## Learning journey
+[The UX walkthrough](docs/UX_WALKTHROUGH.md) describes the pre-redesign baseline. See docs/PROGRESS.md for shipped local changes. Preserve Today, Chapters and Play. Keep unsubmitted chapter choices neutral and resumable. Only submission creates a ChapterReport. Keep the same FocusSet draws for Parents, the learner and the delayed check. Never merge coached practice or game results with school evidence. See test/journey_test.dart.
+
 ## Subtraction challenge
-The dashboard and Chapter 4 open optional, untimed practice. Keep the first round aligned with output/pdf/grade-1-subtraction-complete.pdf. Preserve subtractionV1 draws in lib/subtraction.dart when changing templates. Separate the 14 core and 6 stretch scores from each other, quiz wins and school evidence. See test/subtraction_test.dart.
+Play and Chapter 4 open optional, untimed practice. Keep the first round aligned with output/pdf/grade-1-subtraction-complete.pdf. Preserve subtractionV1 draws in lib/subtraction.dart when changing templates. Separate the 14 core and 6 stretch scores from each other, quiz wins and school evidence. See test/subtraction_test.dart.
 
 ## Illustrated chapters
 Keep the 65 lesson pictures aligned with the same taskFor draw as the prompt. Use lib/lesson_visual.dart and lib/coin_lab.dart for lessons, chapter quizzes, extra practice and Math Garden. Preserve existing saved draws and option order. The coin hunt is unscored. Keep photos and credits together per docs/COIN_IMAGES.md. Next review the illustrated flow with a Grade 1 educator.
@@ -10,7 +13,7 @@ Keep the 65 lesson pictures aligned with the same taskFor draw as the prompt. Us
 Keep garden practice optional and separate from school readiness, quiz wins and speed. Preserve gardenV1 snapshots, mute and reduced motion. See docs/DECISIONS.md for the research and docs/PROGRESS.md for the latest checks.
 
 ## Current implementation
-The first welcome, dedicated dashboard, 13 draft chapters and voluntary five-question practice are in the workspace. See lib/course.dart and lib/course_page.dart. Owner asks to minimize testing token use. Avoid repeated runs or verbose output. Verification is deferred until requested.
+The first welcome, dedicated dashboard, 13 draft chapters and voluntary five-question practice are in the workspace. See lib/course.dart and lib/course_page.dart. Owner asks to minimize testing token use. Avoid repeated runs or verbose output. Keep verification output brief.
 
 ## Latest playtest direction
 See [Grade 1 playtest plan](docs/GRADE1_PLAYTEST_PLAN.md) and the 13-topic Katy overview in docs/CURRICULUM_STRATEGY.md. The welcome, dashboard, optional follow-up practice and race rewards are in the local prototype.

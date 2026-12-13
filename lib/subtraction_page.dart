@@ -306,10 +306,14 @@ class _SubtractionPageState extends State<SubtractionPage> {
           q.number == 20 ? Icons.flag_rounded : Icons.arrow_forward_rounded,
         ),
       ),
-      if (q.number == 1 || q.number % 5 == 0)
+      if ((q.number - 1) % 5 == 0)
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Take a break'),
+          child: Text(
+            q.number == 1
+                ? 'Take a break'
+                : '${q.number - 1} of 20 complete • Take a break',
+          ),
         ),
     ];
   }
@@ -473,9 +477,13 @@ class _SubtractionPageState extends State<SubtractionPage> {
           for (final (i, v) in [b.from, b.via, b.to].indexed) ...[
             Expanded(child: _box('$v', i == 1 ? _gold : _sky)),
             if (i < 2)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(Icons.arrow_forward_rounded, color: _teal),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: active == i || active == 2 ? 32 : 24,
+                  color: active == i || active == 2 ? _teal : Colors.blueGrey,
+                ),
               ),
           ],
         ],
@@ -628,6 +636,14 @@ class _NumberLineState extends State<_NumberLine> {
   Widget build(BuildContext context) {
     final l = widget.item.line!;
     final count = l.high - l.low;
+    final forward = l.other != null && l.other! > l.mark;
+    final origin = l.mark - l.low;
+    final next =
+        (forward
+                ? Iterable.generate(count - origin, (i) => origin + i)
+                : Iterable.generate(origin, (i) => origin - i - 1))
+            .where((i) => !marked.contains(i))
+            .firstOrNull;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 12),
       decoration: BoxDecoration(
@@ -638,95 +654,128 @@ class _NumberLineState extends State<_NumberLine> {
         builder: (_, box) {
           final gap = (box.maxWidth - 24) / count;
           final stagger = gap < 30;
-          return SizedBox(
-            height: stagger ? 106 : 88,
-            child: Stack(
-              children: [
-                for (int i = 0; i < count; i++)
-                  Positioned(
-                    left: 12 + i * gap,
-                    width: gap,
-                    top: 0,
-                    height: 60,
-                    child: Semantics(
-                      button: true,
-                      selected: marked.contains(i),
-                      label: 'Space between ${l.low + i} and ${l.low + i + 1}',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() {
-                          if (!marked.remove(i)) marked.add(i);
-                        }),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            if (marked.contains(i))
-                              ClipRect(
-                                child: Align(
-                                  alignment: Alignment.topCenter,
-                                  heightFactor: .5,
-                                  child: Container(
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: _mint,
-                                      border: Border.all(
-                                        color: _teal,
-                                        width: 2.5,
+          return Column(
+            children: [
+              SizedBox(
+                height: stagger ? 106 : 88,
+                child: Stack(
+                  children: [
+                    for (int i = 0; i < count; i++)
+                      Positioned(
+                        left: 12 + i * gap,
+                        width: gap,
+                        top: 0,
+                        height: 60,
+                        child: Semantics(
+                          button: true,
+                          selected: marked.contains(i),
+                          label:
+                              'Space between ${l.low + i} and ${l.low + i + 1}',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() {
+                              if (!marked.remove(i)) marked.add(i);
+                            }),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                if (marked.contains(i))
+                                  ClipRect(
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      heightFactor: .5,
+                                      child: Container(
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          color: _mint,
+                                          border: Border.all(
+                                            color: _teal,
+                                            width: 2.5,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                        ),
                                       ),
-                                      borderRadius: BorderRadius.circular(20),
                                     ),
+                                  ),
+                                Container(height: 3, color: _ink),
+                                const SizedBox(height: 16),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    for (int i = 0; i <= count; i++)
+                      Positioned(
+                        left: gap * i,
+                        top: 33,
+                        width: 24,
+                        child: IgnorePointer(
+                          child: Column(
+                            children: [
+                              Container(width: 2, height: 18, color: _ink),
+                              SizedBox(height: stagger && i.isOdd ? 26 : 4),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${i + l.low}',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                    color: (i + l.low) % 10 == 0 ? _teal : _ink,
                                   ),
                                 ),
                               ),
-                            Container(height: 3, color: _ink),
-                            const SizedBox(height: 16),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                for (int i = 0; i <= count; i++)
-                  Positioned(
-                    left: gap * i,
-                    top: 33,
-                    width: 24,
-                    child: IgnorePointer(
-                      child: Column(
-                        children: [
-                          Container(width: 2, height: 18, color: _ink),
-                          SizedBox(height: stagger && i.isOdd ? 26 : 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${i + l.low}',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                color: (i + l.low) % 10 == 0 ? _teal : _ink,
-                              ),
+                    for (final number in [l.mark, ?l.other])
+                      Positioned(
+                        left: (number - l.low) * gap + 6,
+                        top: 36,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: const BoxDecoration(
+                              color: _teal,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                for (final number in [l.mark, ?l.other])
-                  Positioned(
-                    left: (number - l.low) * gap + 6,
-                    top: 36,
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: const BoxDecoration(
-                          color: _teal,
-                          shape: BoxShape.circle,
                         ),
                       ),
-                    ),
+                  ],
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Mark next space'),
+                    onPressed: next == null
+                        ? null
+                        : () => setState(() => marked.add(next)),
                   ),
-              ],
-            ),
+                  IconButton(
+                    tooltip: 'Undo last mark',
+                    icon: const Icon(Icons.undo),
+                    onPressed: marked.isEmpty
+                        ? null
+                        : () => setState(() => marked.remove(marked.last)),
+                  ),
+                  IconButton(
+                    tooltip: 'Clear marks',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: marked.isEmpty
+                        ? null
+                        : () => setState(marked.clear),
+                  ),
+                ],
+              ),
+            ],
           );
         },
       ),

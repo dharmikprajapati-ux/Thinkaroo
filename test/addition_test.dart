@@ -96,7 +96,8 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await tap('Use Pip');
+      await tap('Let’s play');
+      await tap('Play');
       await tap('Topic 1 • Addition');
       await tap('Switch the groups');
       for (var i = 0; i < 5; i++) {

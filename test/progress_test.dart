@@ -123,7 +123,8 @@ void main() {
     }
 
     await start();
-    await tap('Use Pip');
+    await tap('Let’s play');
+    await tap('Play');
     await tap('Quiz');
     await tap('4');
     await tap('Next');
@@ -141,8 +142,8 @@ void main() {
     await tap('Try again');
     expect(db.load().sessions[Mode.quiz]!.round, 1);
     expect(find.text(quizFamilies.first.make((6, 2), 0).text), findsNothing);
-    await tap('History');
-    expect(find.textContaining('First try: 1/3'), findsOneWidget);
+    expect(find.text('History'), findsNothing);
+    expect(db.recent().first.session.firstScore, 1);
   });
 
   void practice() {
@@ -185,7 +186,10 @@ void main() {
     testWidgets('One uncoached answer and history at $hours hours', (t) async {
       practice();
       await t.pumpWidget(Thinkaroo(store: db, initial: db.load()));
-      await t.tap(find.text('Use Pip'));
+      await t.ensureVisible(find.text('Let’s play'));
+      await t.tap(find.text('Let’s play'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Play'));
       await t.pumpAndSettle();
       await t.tap(find.text('Practice'));
       await t.pumpAndSettle();
@@ -202,15 +206,8 @@ void main() {
       expect(db.recent().first.session.firstScore, 0);
       await t.tap(find.text('Done'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('History'));
-      await t.tap(find.text('History'));
-      await t.pumpAndSettle();
-      expect(
-        find.textContaining(
-          hours == 72 ? 'Independent check ·' : 'Independent check (late)',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('History'), findsNothing);
+      expect(db.recent().first.practiceDate, isNotNull);
     });
   }
 }

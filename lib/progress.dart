@@ -15,6 +15,28 @@ class Progress {
   final garden = Garden();
   final subtraction = SubtractionRound();
   final course = List.generate(units.length, (_) => UnitRecord());
+  List<ChapterReport> get reports =>
+      course.expand((r) => r.reports).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+  final assignments = <FocusSet>[];
+  Iterable<FocusSet> get sets => [
+    ...assignments.reversed,
+    ...reports.map((r) => r.focus).whereType<FocusSet>(),
+  ];
+  FocusSet? get pendingSet =>
+      sets.where((s) => s.completed == null && s.started).firstOrNull;
+  ChapterReport? get suggestion {
+    final last = reports.firstOrNull;
+    if (last == null ||
+        last.dismissed ||
+        last.focus == null ||
+        last.focus!.completed != null) {
+      return null;
+    }
+    return last;
+  }
+
+  List<int>? lessonDraft;
   bool welcomed = false;
   bool get needsWelcome => !welcomed && driver == 'Pip';
   String mascot = '';
@@ -78,7 +100,14 @@ class Progress {
   }
 
   String encode() => jsonEncode({
+    'lessonDraft': lessonDraft,
+    'skillSets': [for (final s in assignments) s.encode()],
     'garageV1': garage.encode(),
+    'raceBestsV1': garage.bestTimes,
+    'rallyRep': garage.reputation,
+    'warmDay': garage.warmDay,
+    'warmStarts': garage.warmStarts,
+    'rallyRemainingMs': garage.remaining.inMilliseconds,
     'gardenV1': garden.encode(),
     if (subtraction.started) 'subtractionV1': subtraction.encode(),
     'courseV1': [for (final r in course) r.encode()],
@@ -120,6 +149,25 @@ class Progress {
       ..music = map['music'] ?? false
       ..musicLevel = ((map['musicLevel'] as int?) ?? 35).clamp(1, 100)
       ..still = map['still'] ?? false;
+    p.lessonDraft = (map['lessonDraft'] as List?)?.cast<int>();
+    for (final v in map['skillSets'] ?? []) {
+      p.assignments.add(FocusSet.restore(v));
+    }
+    if (map['raceBestsV1'] case final Map records) {
+      for (final entry in records.entries) {
+        if (entry.key is String && entry.value is int && entry.value >= 0) {
+          p.garage.bestTimes[entry.key] = entry.value;
+        }
+      }
+    }
+    if (map['rallyRemainingMs'] case final int ms) {
+      p.garage.remaining = Duration(
+        milliseconds: ms.clamp(0, Garage.raceAllowance.inMilliseconds),
+      );
+    }
+    p.garage.warmDay = map['warmDay'] ?? 0;
+    p.garage.warmStarts = map['warmStarts'] ?? 0;
+    p.garage.reputation = map['rallyRep'] ?? 0;
     if (map['garageV1'] is List) p.garage.restore(map['garageV1']);
     if (map['gardenV1'] != null) p.garden.restore(map['gardenV1']);
     if (map['subtractionV1'] != null) {

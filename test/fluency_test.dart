@@ -64,6 +64,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    await tap('Play');
     await tap('Race');
     expect(find.text('Start race'), findsNothing);
     await tap('Try Star Sprint');

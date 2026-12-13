@@ -10,11 +10,22 @@ import 'sprint_page.dart';
 import 'subtraction_page.dart';
 
 class CoursePage extends StatefulWidget {
-  const CoursePage(this.p, this.save, {super.key, this.resume, this.speak});
+  const CoursePage(
+    this.p,
+    this.save, {
+    super.key,
+    this.resume,
+    this.lesson,
+    this.quiz = false,
+    this.practice,
+    this.speak,
+  });
   final ValueChanged<String>? speak;
   final Progress p;
   final VoidCallback save;
-  final int? resume;
+  final int? resume, lesson;
+  final bool quiz;
+  final FocusSet? practice;
   @override
   State<CoursePage> createState() => _CoursePageState();
 }
@@ -22,13 +33,49 @@ class CoursePage extends StatefulWidget {
 class _CoursePageState extends State<CoursePage> {
   late int? unit = widget.resume;
   int? goal;
+  late FocusSet? focus = widget.practice;
+  int? explained;
+  int hops = 0;
+  bool reveal = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.lesson != null) {
+      loadLesson(widget.resume!, widget.lesson!);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) update(() {});
+      });
+    }
+  }
+
+  void loadLesson(int u, int j) {
+    goal = j;
+    hops = 0;
+    reveal = false;
+    final d = widget.p.lessonDraft;
+    if (d != null && d[0] == u && d[1] == j) {
+      variant = d[2];
+      step = d[3];
+      if (step == 0) {
+        hops = d.length > 4 ? d[4] : 0;
+        reveal = d.length > 5 && d[5] == 1;
+      } else {
+        picks.addAll(d.skip(4));
+      }
+    } else {
+      variant = u == 1 && j == 0 && !record.done.contains(0)
+          ? 6
+          : DateTime.now().millisecondsSinceEpoch % 10000;
+    }
+  }
+
   final extra = <CardTask>[];
   final answers = <int>[];
   void more(int u) {
     final r = record;
     final missed = <int>{
-      for (final (i, v) in r.responses.indexed)
-        if (r.quiz(u, i).options[v] != r.quiz(u, i).key) r.goalAt(i),
+      for (final (i, _) in r.responses.indexed)
+        if (!r.correct(u, i)) r.goalAt(i),
     };
     variant = variant < r.seed + 2 ? r.seed + 2 : variant + 1;
     final recent = {
@@ -54,7 +101,8 @@ class _CoursePageState extends State<CoursePage> {
         widget.speak!(text.replaceAll('□', 'blank').replaceAll('−', ' minus ')),
     icon: const Icon(Icons.volume_up_rounded),
   );
-  late bool testing = unit != null && record.active;
+  late bool testing =
+      widget.quiz || (widget.lesson == null && unit != null && record.active);
   UnitRecord get record => widget.p.course[unit! - 1];
   bool failed = false;
   int step = 0, variant = 0;
@@ -68,6 +116,17 @@ class _CoursePageState extends State<CoursePage> {
 
   void update(VoidCallback change) {
     change();
+    if (goal != null) {
+      widget.p.lessonDraft = step < 2
+          ? [
+              unit!,
+              goal!,
+              variant,
+              step,
+              if (step == 0) ...[hops, reveal ? 1 : 0] else ...picks,
+            ]
+          : null;
+    }
     try {
       widget.save();
       failed = false;
@@ -80,6 +139,7 @@ class _CoursePageState extends State<CoursePage> {
 
   void open(int? u, {int? lesson, bool quiz = false}) {
     if (scroll.hasClients) scroll.jumpTo(0);
+    widget.speak?.call('');
     setState(() {
       unit = u;
       goal = lesson;
@@ -88,8 +148,10 @@ class _CoursePageState extends State<CoursePage> {
       answers.clear();
       step = 0;
       picks.clear();
-      variant = DateTime.now().millisecondsSinceEpoch % 10000;
+      if (lesson != null) loadLesson(u!, lesson);
+      if (quiz && !record.active && !record.finished) record.startRound(u!);
     });
+    if (lesson != null) update(() {});
   }
 
   bool get still => widget.p.still || MediaQuery.disableAnimationsOf(context);
@@ -124,27 +186,58 @@ class _CoursePageState extends State<CoursePage> {
   Widget build(BuildContext context) {
     final u = unit;
     return Scaffold(
+      bottomNavigationBar:
+          goal != null && step == 0 && focus == null && !testing && !failed
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.play_arrow),
+                  onPressed: () => update(() => step = 1),
+                  label: const Text('My turn'),
+                ),
+              ),
+            )
+          : null,
       appBar: AppBar(
         leading: IconButton(
           tooltip: u == null ? 'Home' : 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
-            if (failed || u == null) {
+            if (failed || u == null || focus != null) {
               Navigator.pop(context);
               return;
             }
             open(testing || goal != null ? u : null);
           },
         ),
-        title: Text(u == null ? 'Grade 1 math' : 'Chapter $u'),
+        title: Text(
+          focus != null
+              ? 'Practice'
+              : u == null
+              ? 'Grade 1 math'
+              : 'Chapter $u',
+        ),
         actions: [
-          if (extra.isNotEmpty)
+          if (u != null && focus == null)
+            IconButton(
+              tooltip: 'Home',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.home_rounded),
+            ),
+          if (focus != null) ...[
+            if (focus!.completed == null)
+              ProgressRing(focus!.outcomes.length, 3),
+          ] else if (extra.isNotEmpty)
             ProgressRing(answers.length, 5)
           else if (u != null)
             testing
-                ? ProgressRing(record.responses.length, 10)
+                ? record.finished
+                      ? const SizedBox.shrink()
+                      : ProgressRing(record.answered, 10)
                 : goal == null
-                ? ProgressRing(record.done.length, 5, unit: 'lessons finished')
+                ? ProgressRing(record.done.length, 5, unit: 'lessons visited')
                 : ProgressRing(step, 2, unit: 'lesson steps finished'),
         ],
       ),
@@ -165,6 +258,8 @@ class _CoursePageState extends State<CoursePage> {
                     children: [
                       if (failed)
                         button('Retry saving', () => update(() {}))
+                      else if (focus != null)
+                        ...focused(focus!)
                       else if (u == null) ...[
                         title('Choose a chapter'),
                         for (int i = 1; i <= units.length; i++) unitTile(i),
@@ -174,6 +269,11 @@ class _CoursePageState extends State<CoursePage> {
                         ...lessonScreen(u, goal!)
                       else ...[
                         title(units[u - 1]),
+                        if (record.done.length < 5)
+                          button(
+                            'Continue • ${taskFor(u, nextGoal, 0).topic}',
+                            () => open(u, lesson: nextGoal),
+                          ),
                         for (int j = 0; j < 5; j++) lessonTile(u, j),
                         if (u == 11)
                           const Text(
@@ -191,10 +291,11 @@ class _CoursePageState extends State<CoursePage> {
                               ? 'See results'
                               : 'Start 10 questions',
                           () {
-                            if (record.responses.isEmpty) {
+                            if (!record.active && !record.finished) {
                               record.startRound(u);
                             }
                             open(u, quiz: true);
+                            update(() {});
                           },
                         ),
                         if (u == 4)
@@ -215,6 +316,8 @@ class _CoursePageState extends State<CoursePage> {
     );
   }
 
+  int get nextGoal =>
+      List.generate(5, (i) => i).firstWhere((j) => !record.done.contains(j));
   Widget lessonTile(int u, int j) {
     final done = record.done.contains(j);
     final q = taskFor(u, j, 0);
@@ -262,9 +365,13 @@ class _CoursePageState extends State<CoursePage> {
               color: Color(0xff143953),
             ),
           ),
-          subtitle: Text(done ? 'Practice again' : 'Lesson ${j + 1}'),
+          subtitle: Text(
+            done ? record.practiceStatus[j] ?? 'Visited' : 'Lesson ${j + 1}',
+          ),
           trailing: Icon(
-            done ? Icons.check_circle : Icons.play_circle_fill_rounded,
+            record.practiceStatus[j] == 'On my own'
+                ? Icons.check_circle
+                : Icons.play_circle_fill_rounded,
             size: 30,
             color: const Color(0xff00695f),
           ),
@@ -293,9 +400,11 @@ class _CoursePageState extends State<CoursePage> {
         style: const TextStyle(fontWeight: FontWeight.w800),
       ),
       subtitle: Text(
-        'Period ${periods[i - 1]} • ${r.done.length}/5 lessons${r.scores.isEmpty ? '' : ' • Quiz ${r.scores.last}/10'}${r.active ? ' • ${r.responses.length} answered' : ''}',
+        '${taskFor(i, 0, 0).topic} • ${r.done.length}/5 visited${r.scores.isEmpty ? '' : ' • Quiz ${r.scores.last}/10'}${r.active ? ' • ${r.responses.length} answered' : ''}',
       ),
-      trailing: ProgressRing(r.done.length, 5, unit: 'lessons finished'),
+      trailing: r.done.isEmpty
+          ? const Icon(Icons.chevron_right)
+          : ProgressRing(r.done.length, 5, unit: 'lessons visited'),
       onTap: () => open(i),
     );
   }
@@ -381,11 +490,22 @@ class _CoursePageState extends State<CoursePage> {
     );
   }
 
+  String vStatus(bool correct, int count) => !correct
+      ? 'Tried'
+      : count == 1
+      ? 'On my own'
+      : 'With help';
   List<Widget> lessonScreen(int u, int j) {
     final worked = step == 0;
     final q = taskFor(u, j, variant + (worked ? 0 : 1));
     final correct = picks.isNotEmpty && q.options[picks.last] == q.key;
     final explore = worked && u == 11 && j == 0;
+    final frogs = worked && u == 1 && j == 0;
+    final start = q.model.a > q.model.b ? q.model.a : q.model.b;
+    final total = q.model.a + q.model.b;
+    final story = frogs
+        ? '$start frogs sit on a log. ${total - start} more hop on. How many now?'
+        : q.prompt;
     return [
       stage(
         worked
@@ -396,26 +516,74 @@ class _CoursePageState extends State<CoursePage> {
         read: explore
             ? null
             : worked
-            ? '${q.tip} ${q.spoken} ${q.key}. ${q.explanation}'
+            ? '${frogs ? story : q.spoken} ${q.tip} ${reveal ? q.explanation : ""}'
             : q.spoken,
       ),
       title(worked ? q.topic : q.prompt),
-      if (worked && !explore) copy(q.prompt),
-      LessonVisual(q, still: still, worked: worked, speak: widget.speak),
-      if (worked) ...[
-        if (!explore) ...[
-          coach('${q.tip}\n${q.explanation}'),
-          Text(
-            'Answer  ·  ${q.key}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 21,
-              color: Color(0xff00695f),
+      if (worked && !explore) copy(story),
+      if (frogs) ...[
+        Semantics(
+          liveRegion: true,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: chapterTint(1),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              children: [
+                title('${start + hops} on the log'),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (int i = 0; i < start + hops; i++)
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey(i),
+                        duration: still || i < start
+                            ? Duration.zero
+                            : const Duration(milliseconds: 420),
+                        tween: Tween(begin: 0, end: 1),
+                        builder: (_, v, child) => Transform.translate(
+                          offset: Offset(0, -52 * (1 - v) * v),
+                          child: child,
+                        ),
+                        child: const Text('🐸', style: TextStyle(fontSize: 32)),
+                      ),
+                  ],
+                ),
+                Container(
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: const Color(0xff996237),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ],
             ),
           ),
+        ),
+        if (start + hops < total)
+          button('Hop on  +1', () {
+            update(() {
+              hops++;
+              reveal = start + hops == total;
+            });
+            widget.speak?.call('${start + hops}');
+          }),
+      ] else
+        LessonVisual(q, still: still, worked: worked, speak: widget.speak),
+      if (worked) ...[
+        if (!explore) ...[
+          coach(reveal ? '${q.explanation}\nAnswer  ·  ${q.key}' : q.tip),
+          if (!reveal)
+            TextButton(
+              onPressed: () => update(() {
+                reveal = true;
+                if (frogs) hops = total - start;
+              }),
+              child: const Text('Show me'),
+            ),
         ],
-        button('My turn', () => update(() => step = 1)),
       ] else if (step == 1) ...[
         if (picks.isNotEmpty)
           Semantics(liveRegion: true, child: coach('${q.tip} Try again.')),
@@ -424,6 +592,10 @@ class _CoursePageState extends State<CoursePage> {
           (i) => update(() {
             picks.add(i);
             if (q.options[i] == q.key || picks.length == 2) {
+              record.practiceStatus[j] = vStatus(
+                q.options[i] == q.key,
+                picks.length,
+              );
               record.done.add(j);
               step = 2;
             }
@@ -474,63 +646,165 @@ class _CoursePageState extends State<CoursePage> {
       ];
     }
     if (!r.finished) {
-      final q = r.quiz(u, r.responses.length);
+      if (r.cursor == 10) {
+        return [
+          title('Check your answers'),
+          copy('${r.answered} answered • ${10 - r.answered} skipped'),
+          button('Submit quiz', () => update(() => r.submit(u))),
+          for (int i = 0; i < 10; i++)
+            ListTile(
+              title: Text('${i + 1}. ${r.quiz(u, i).prompt}'),
+              subtitle: Text(
+                r.responses[i] < 0
+                    ? 'Skipped'
+                    : 'Chosen  ${r.quiz(u, i).options[r.responses[i]]}',
+              ),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => update(() => r.move(i)),
+            ),
+        ];
+      }
+      final index = r.cursor;
+      final q = r.quiz(u, index);
       return [
-        stage(
-          'Round ${r.scores.length + 1} • Question ${r.responses.length + 1} of 10',
-          read: q.spoken,
-        ),
+        stage('Question ${index + 1} of 10', read: q.spoken),
+        segments(index, 10),
         title(q.prompt),
-        LessonVisual(q, still: still),
-        choices(q, (i) => update(() => r.answer(u, i))),
+        mat(
+          q,
+          select(
+            q,
+            r.draft,
+            (i) => update(() {
+              r.draft = i;
+              r.touched = DateTime.now().microsecondsSinceEpoch;
+            }),
+          ),
+        ),
+        FilledButton(
+          onPressed: r.draft == null
+              ? null
+              : () => update(() {
+                  if (r.cursor == index) r.commit(u);
+                }),
+          child: Text(index == 9 ? 'Review answers' : 'Next'),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            if (index > 0)
+              TextButton(
+                onPressed: () => update(() => r.move(index - 1)),
+                child: const Text('Back'),
+              ),
+            TextButton(
+              onPressed: () => update(() => r.commit(u, skip: true)),
+              child: const Text('Skip'),
+            ),
+            if (r.responses.length == 10)
+              TextButton(
+                onPressed: () => update(() {
+                  if (r.draft != null) r.commit(u);
+                  r.move(10);
+                }),
+                child: const Text('Review'),
+              ),
+          ],
+        ),
       ];
+    }
+    final report = r.reports.lastOrNull;
+    final misses = [
+      for (int i = 0; i < 10; i++)
+        if (!r.correct(u, i)) i,
+    ];
+    final target = report?.focus;
+    if (target != null) {
+      final preferred = misses.firstWhere(
+        (i) => r.goalAt(i) == target.goals.first,
+      );
+      misses.remove(preferred);
+      misses.insert(0, preferred);
     }
     return [
       Cheer(still: still, win: r.scores.last >= 8, mascot: widget.p.mascot),
-      title('${r.scores.last}/10 correct'),
-      copy('Ready to keep going?'),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.local_florist_rounded),
-        label: Text(
-          widget.p.garden.active ? 'Return to my garden' : 'Grow a flower',
+      title('${r.scores.last} right out of 10'),
+      if (misses.isNotEmpty) ...[
+        if (report != null) copy(report.finding),
+        modelFor(r.quiz(u, misses.first), count: true),
+        coach(
+          '${r.quiz(u, misses.first).prompt}\n${r.quiz(u, misses.first).explanation}',
         ),
-        onPressed: () async {
-          widget.speak?.call('');
-          await Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => GardenPage(
-                widget.p,
-                widget.save,
-                unit: u,
-                speak: widget.speak,
-              ),
-            ),
-          );
-          if (mounted) {
-            widget.speak?.call('');
-            setState(() {});
-          }
-        },
-      ),
-      button('Play 5 more', () => more(u)),
-      button(
-        'New quiz',
-        () => update(() {
-          r.startRound(u);
-        }),
-      ),
+        if (target != null && target.completed == null)
+          button(
+            'Practice • ${target.title}',
+            () => update(() {
+              focus = target;
+            }),
+          )
+        else
+          button(
+            'Review lesson',
+            () => open(u, lesson: r.goalAt(misses.first)),
+          ),
+      ] else if (u < units.length)
+        button('Next chapter', () => open(u + 1)),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Done for now'),
       ),
-      for (final (i, v) in r.responses.indexed)
-        review(r.quiz(u, i), v, r.goalAt(i)),
+      ExpansionTile(
+        title: const Text('All answers'),
+        children: [
+          for (final i in [
+            ...misses,
+            for (int j = 0; j < 10; j++)
+              if (r.correct(u, j)) j,
+          ])
+            review(r.quiz(u, i), r.responses[i], r.goalAt(i)),
+        ],
+      ),
+      ExpansionTile(
+        title: const Text('More ways to play'),
+        children: [
+          OutlinedButton.icon(
+            icon: const Icon(Icons.local_florist_rounded),
+            label: Text(
+              widget.p.garden.active ? 'Return to my garden' : 'Grow a flower',
+            ),
+            onPressed: () async {
+              widget.speak?.call('');
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => GardenPage(
+                    widget.p,
+                    widget.save,
+                    unit: u,
+                    speak: widget.speak,
+                  ),
+                ),
+              );
+              if (mounted) {
+                widget.speak?.call('');
+                setState(() {});
+              }
+            },
+          ),
+          button('Play 5 more', () => more(u)),
+          button(
+            'New quiz',
+            () => update(() {
+              r.startRound(u);
+            }),
+          ),
+        ],
+      ),
     ];
   }
 
   Widget review(CardTask q, int v, int j) {
-    final right = q.options[v] == q.key;
+    final right = v >= 0 && q.options[v] == q.key;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
@@ -539,10 +813,285 @@ class _CoursePageState extends State<CoursePage> {
       ),
       title: Text(q.ask),
       subtitle: Text(
-        'You chose ${q.options[v]} • Answer ${q.key}\n${q.explanation}',
+        '${v < 0 ? 'Skipped' : 'You chose ${q.options[v]}'} • Answer ${q.key}\n${q.explanation}',
       ),
       trailing: right ? null : const Icon(Icons.chevron_right),
       onTap: right ? null : () => open(unit, lesson: j),
+    );
+  }
+
+  Widget segments(int at, int count) => Row(
+    children: [
+      for (int i = 0; i < count; i++)
+        Expanded(
+          child: Container(
+            height: 7,
+            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              color: i < at
+                  ? const Color(0xff007568)
+                  : i == at
+                  ? const Color(0xffffbf42)
+                  : const Color(0xffdbe9ee),
+            ),
+          ),
+        ),
+    ],
+  );
+  Widget modelFor(CardTask q, {bool count = false}) =>
+      count && q.model.unit == 1 && q.model.goal == 2
+      ? _CountRemaining(q, key: ValueKey(q.model))
+      : LessonVisual(q, still: still);
+  Widget mat(CardTask q, Widget answers, {bool count = false}) {
+    final picture = modelFor(q, count: count);
+    return LayoutBuilder(
+      builder: (_, box) =>
+          box.maxWidth > 590 && MediaQuery.textScalerOf(context).scale(16) < 22
+          ? Row(
+              children: [
+                Expanded(flex: 3, child: picture),
+                const SizedBox(width: 18),
+                Expanded(flex: 2, child: answers),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [picture, answers],
+            ),
+    );
+  }
+
+  Widget select(
+    CardTask q,
+    int? value,
+    ValueChanged<int> pick, {
+    int? disabled,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, label) in q.options.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Semantics(
+            selected: value == i,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 54),
+                backgroundColor: value == i
+                    ? const Color(0xffd9faee)
+                    : const Color(0xfff3f8fc),
+                foregroundColor: const Color(0xff153951),
+                side: BorderSide(
+                  width: 2,
+                  color: value == i
+                      ? const Color(0xff007568)
+                      : const Color(0xffdce8ef),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              onPressed: disabled == i ? null : () => pick(i),
+              child: Row(
+                children: [
+                  Icon(
+                    value == i
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                  ),
+                  Expanded(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 21,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+  List<Widget> focused(FocusSet f) {
+    final i = explained ?? f.outcomes.length;
+    final now = DateTime.now();
+    if (explained == null && f.completed != null && !f.due(now)) {
+      return [
+        Cheer(still: still, mascot: widget.p.mascot),
+        title('Three questions finished!'),
+        copy(
+          '${f.independent} of 3 on your own. Come back in two days to try one more.',
+        ),
+        button('Done for today', () => Navigator.pop(context)),
+      ];
+    }
+    final q = f.item(i);
+    final check = i == 3;
+    if (explained != null) {
+      final ok = check ? f.passed! : f.outcomes[i] != 'Tried';
+      return [
+        stage(check ? 'One on your own' : f.outcomes[i], read: q.explanation),
+        title(ok ? 'You got it!' : 'Let’s look together'),
+        copy(q.prompt),
+        LessonVisual(q, still: still),
+        coach('${q.key} • ${q.explanation}'),
+        button(
+          check
+              ? 'Done'
+              : i == 2
+              ? 'Finish'
+              : 'Next question',
+          () {
+            if (check) {
+              Navigator.pop(context);
+            } else {
+              update(() => explained = null);
+            }
+          },
+        ),
+      ];
+    }
+    return [
+      stage(
+        check ? 'One on your own' : '${f.title} • ${i + 1} of 3',
+        read: q.spoken,
+      ),
+      if (!check) segments(i, 3),
+      if (f.repeats[i]) copy('Review question'),
+      title(q.prompt),
+      if (f.wrong != null)
+        Semantics(liveRegion: true, child: coach('${q.tip} Try again.')),
+      mat(
+        q,
+        select(
+          q,
+          f.selected,
+          (v) => update(() => f.selected = v),
+          disabled: f.wrong,
+        ),
+        count: f.wrong != null,
+      ),
+      FilledButton(
+        onPressed: f.selected == null
+            ? null
+            : () => update(() {
+                f.answer(DateTime.now());
+                if (f.wrong == null) explained = i;
+              }),
+        child: const Text('Check my answer'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Take a break'),
+      ),
+    ];
+  }
+}
+
+class _CountRemaining extends StatefulWidget {
+  const _CountRemaining(this.task, {super.key});
+  final CardTask task;
+  @override
+  State<_CountRemaining> createState() => _CountRemainingState();
+}
+
+class _CountRemainingState extends State<_CountRemaining> {
+  final counted = <int>{};
+  @override
+  Widget build(BuildContext context) {
+    final q = widget.task, m = q.model;
+    final symbol = q.token ?? '🐦';
+    return Card(
+      color: const Color(0xffe2f4ff),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Text(
+              '${m.b} left. Tap each one that stayed.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            ExcludeSemantics(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  for (int i = 0; i < m.b; i++)
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(
+                          opacity: .38,
+                          child: Text(
+                            symbol,
+                            style: const TextStyle(fontSize: 26),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.close_rounded,
+                          color: Color(0xff71304a),
+                          size: 32,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                for (int i = 0; i < m.a; i++)
+                  Semantics(
+                    button: true,
+                    selected: counted.contains(i),
+                    label: 'Animal ${i + 1}',
+                    child: IconButton(
+                      onPressed: () => setState(() {
+                        if (!counted.remove(i)) counted.add(i);
+                      }),
+                      icon: ExcludeSemantics(
+                        child: Stack(
+                          children: [
+                            Text(symbol, style: const TextStyle(fontSize: 28)),
+                            if (counted.contains(i))
+                              const Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: CircleAvatar(
+                                  radius: 10,
+                                  backgroundColor: Color(0xff00695f),
+                                  child: Icon(
+                                    Icons.check,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Counted ${counted.length}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

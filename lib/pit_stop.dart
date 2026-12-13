@@ -9,6 +9,7 @@ RaceQuestion _related(
 }) {
   final random = Random(seed);
   final avoid = {...race.items.map((q) => q.worked), ...exclude};
+  if (source is SchoolFact) return drawFact(source.kind, random, avoid);
   final candidates = <(int, int)>[];
   final minPart = 1;
   final maxWhole = race.challenge || race.twenty ? 20 : 10;
@@ -59,6 +60,7 @@ RaceQuestion _related(
 }
 
 String _explain(RaceQuestion q) {
+  if (q is SchoolFact && q.teaching != null) return q.teaching!;
   final a = q.start, b = q.change, n = q.result;
   if (q.task == RaceTask.balance) {
     return q.add

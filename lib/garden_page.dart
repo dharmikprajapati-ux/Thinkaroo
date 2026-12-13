@@ -219,7 +219,8 @@ class _GardenPageState extends State<GardenPage> {
     final plot = g.plots[unit];
     final due = plot?.ready(DateTime.now().millisecondsSinceEpoch) ?? false;
     return [
-      heading('Pick a flower'),
+      heading('3 questions • ${units[unit - 1]}'),
+      copy('Pick a flower or keep this one.'),
       Row(
         children: [
           for (final flower in Flower.values)

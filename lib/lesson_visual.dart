@@ -19,6 +19,8 @@ extension VisualPrompt on CardTask {
   String get spoken {
     final m = model;
     final data = switch ((m.unit, m.goal)) {
+      (10, 2) =>
+        'This shape has ${[3, 4, 6][m.v % 3]} straight sides. Its corners stay the same when turned.',
       (11, 0) => Coin.values[m.v % 3].heads,
       (6, 0) => [
         ...List.filled(m.a, 'circle'),
@@ -582,7 +584,7 @@ class _MathPicture extends CustomPainter {
           case 1:
             counters(b, a, left: '🍐', right: '🍎');
           case 2:
-            counters(s, 0, left: '🐦', removed: b);
+            counters(s, 0, left: task.token ?? '🐦', removed: b);
           case 3:
             rows(s, a, icon: '🐚', top: 'Mia', bottom: 'Leo');
           case 4:

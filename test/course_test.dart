@@ -99,8 +99,11 @@ void main() {
       await tap('Start 10 questions');
       for (int i = 0; i < 10; i++) {
         await tap(p.course.first.quiz(1, i).key);
+        await tap(i == 9 ? 'Review answers' : 'Next');
       }
-      expect(find.text('10/10 correct'), findsOneWidget);
+      await tap('Submit quiz');
+      expect(find.text('10 right out of 10'), findsOneWidget);
+      await tap('More ways to play');
       await tap('Play 5 more');
       for (int i = 0; i < 5; i++) {
         final f = find.byType(FilledButton).first;
