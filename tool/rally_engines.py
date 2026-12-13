@@ -39,6 +39,14 @@ def render(name, base, partials, beat, air):
             motor += .48 * math.tanh(3*math.sin(82*t + 6*math.sin(t))) * math.sin(t)**2
         if name == "saucer":
             motor += .27 * math.sin(301*t + 8*math.sin(4*t))
+        if name == "tractor":
+            motor *= .82 + .39 * math.cos(4*t)
+        if name == "bulldozer":
+            motor += pulse * (.65 * math.sin(208*t) + 1.15 * breath)
+        if name == "police":
+            motor += .23 * math.sin(402*t + 31*math.sin(2*t))
+        if name == "ambulance":
+            motor += .24 * (math.sin(330*t)*math.cos(.5*t)**2 + math.sin(440*t)*math.sin(.5*t)**2)
         samples.append((motor + air * breath) * (.68 + .25 * pulse + .07 * math.sin(t)))
     rms = math.sqrt(sum(x*x for x in samples) / COUNT)
     scale = min(6500 / rms, 28500 / max(map(abs, samples)))
@@ -66,3 +74,7 @@ if __name__ == "__main__":
     render("sundae", 98, [.24, .39, .12], 4, .09)
     render("dragon", 63, [.48, .38, .27], 9, .68)
     render("saucer", 151, [.43, .21, .09], 3, .18)
+    render("tractor", 53, [.46, .72, .51, .32], 4, .35)
+    render("bulldozer", 48, [.51, .61, .42, .35], 8, .53)
+    render("police", 108, [.47, .55, .29], 10, .18)
+    render("ambulance", 80, [.31, .54, .43], 6, .21)

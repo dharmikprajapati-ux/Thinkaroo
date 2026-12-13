@@ -15,7 +15,11 @@ enum Vehicle {
   rescue('Firefly Rescue', '🚒', Power.blaze),
   sundae('Sundae Express', '🍦', Power.swirl),
   dragon('Ember Dash', '🐉', Power.fire),
-  saucer('Moon Skipper', '🛸', Power.warp);
+  saucer('Moon Skipper', '🛸', Power.warp),
+  tractor('Tractor', '🚜', Power.harvest),
+  bulldozer('Bulldozer', '🚧', Power.dig),
+  police('Police Car', '🚓', Power.patrol),
+  ambulance('Ambulance', '🚑', Power.medic);
 
   const Vehicle(this.label, this.badge, this.power);
   final Power power;
@@ -40,6 +44,10 @@ enum Vehicle {
     dragon,
     saucer,
     rocket,
+    tractor,
+    bulldozer,
+    police,
+    ambulance,
   ];
   int get limit => 110 + 5 * ladder.indexOf(this);
   int drive(int base, {int adjustment = 0}) {
@@ -49,7 +57,8 @@ enum Vehicle {
         : 10 + ((base - 10) * range / 100).round().clamp(0, range);
   }
 
-  bool get wheels => this != tank && this != saucer && this != rocket;
+  bool get wheels =>
+      this != bulldozer && this != tank && this != saucer && this != rocket;
 }
 
 // Timings apply independently to each matching first try in a General race.
@@ -70,7 +79,11 @@ enum Power {
   blaze('Rescue Rush', 'Easy', 1, 3, 48),
   swirl('Sugar Swirl', 'Easy', 2, 4, 50),
   fire('Dragon Fire', 'Medium', 3, 6, 73),
-  warp('Warp Drive', 'Hard', 3, 7, 74);
+  warp('Warp Drive', 'Hard', 3, 7, 74),
+  harvest('Harvest Hop', 'Easy', 2, 3, 58),
+  dig('Earth Mover', 'Medium', 2, 5, 67),
+  patrol('Patrol Dash', 'Hard', 1, 5, 72),
+  medic('Helping Hands', 'Easy', 3, 4, 64);
 
   const Power(this.name, this.level, this.count, this.seconds, this.mph);
   final String name, level;

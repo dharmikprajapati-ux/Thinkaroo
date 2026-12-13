@@ -1,5 +1,9 @@
 # Session handoff • 2026-12-13
 
+## Working vehicles • build 20
+
+Tractor, Bulldozer, Police Car and Ambulance extend the garage to 21. Existing order and parent permissions stay intact. The bulldozer uses tracks and accepts rocket attachments. Each new vehicle has its own boost and synthesized sound. Flutter analysis was clean and all 29 race checks passed. Auditioned the four source loops across their seams. Check the sounds during play and accessory fit on hardware.
+
 ## Parent vehicle access • build 19
 
 Parents → Math Rally → Vehicle access controls individual cars, all cars, starter reset and opt-in race unlocks. garageV2 stores allowed names, selected car, legacy ordering and earning preference. Old saves retain their vehicles. The starter stays available. Reset keeps kits, scores, time and starts. All 82 tests passed. Next, check the parent dialog and nonconsecutive garage selections on hardware.

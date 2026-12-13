@@ -19,7 +19,7 @@ import Security
     let musicURL = Bundle.main.url(forResource: asset, withExtension: nil)
       ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/quiet.wav")
     var rallyURLs: [String: URL] = [:]
-    for cue in ["start", "boost", "quick", "turbo", "win", "car", "suv", "sport", "tank", "rocket", "buggy", "monster", "bee", "comet", "stock", "ford", "ram", "shark", "rescue", "sundae", "dragon", "saucer"] {
+    for cue in ["start", "boost", "quick", "turbo", "win", "car", "suv", "sport", "tank", "rocket", "buggy", "monster", "bee", "comet", "stock", "ford", "ram", "shark", "rescue", "sundae", "dragon", "saucer", "tractor", "bulldozer", "police", "ambulance"] {
       let path = registrar.lookupKey(forAsset: "assets/rally/\(cue).wav")
       rallyURLs[cue] = Bundle.main.url(forResource: path, withExtension: nil)
         ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/rally/\(cue).wav")

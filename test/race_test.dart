@@ -116,7 +116,10 @@ void main() {
   );
 
   test('Every signature is reachable, timed per answer and pays once', () {
-    expect(Vehicle.values.map((v) => v.power).toSet().length, 17);
+    expect(
+      Vehicle.values.map((v) => v.power).toSet().length,
+      Vehicle.values.length,
+    );
     for (final v in Vehicle.values) {
       for (final lateBy in [0, 1]) {
         final race = Race(22, mixed: true)..begin(vehicle: v);
