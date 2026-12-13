@@ -1,5 +1,8 @@
 # Thinkaroo handoff
 
+## Latest playtest direction
+Plan first. See [Grade 1 playtest plan](docs/GRADE1_PLAYTEST_PLAN.md). The current race is too hard. For the next implementation start with easy facts, a voluntary continuation after ten questions, a first-name or nickname welcome and a dedicated home. Use the 13-topic Katy overview in docs/CURRICULUM_STRATEGY.md. The plan is proposed, not shipped.
+
 Core implementation underway. Inspect the workspace and read docs/PROGRESS.md, docs/DECISIONS.md and docs/PLAN.md first. Keep personal paths and device identifiers out of docs.
 
 ## Product
@@ -24,5 +27,5 @@ For audio changes, audition the music and the loop seam. Verify the bundled asse
 
 ## Fluency handoff
 Keep Star Sprint optional. Generate facts offline with lib/fluency.dart. Preserve the three-win Math Rally gate across timed and untimed quizzes and the local nickname in Parents. Keep speed rewards separate from school readiness. See docs/PROGRESS.md for verification.
-Math Rally uses two-digit arithmetic and trick questions. Keep it separate from the within-10 Star Sprint generator.
+The current two-digit race is legacy behavior. Do not require it in the proposed Grade 1 progression.
 Use ProgressRing for activity completion. Show latest quiz accuracy separately from lesson completion on topic cards.

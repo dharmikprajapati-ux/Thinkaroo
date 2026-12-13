@@ -1,5 +1,7 @@
 # Grade 1 math • proposed MVP
 
+For the current proposal, see the [family playtest plan and 13-chapter map](GRADE1_PLAYTEST_PLAN.md). The initial MVP below records the original scope.
+
 Help a Katy family go from “What’s on Friday’s quiz?” to a short practice session and a clear answer about what still needs work. Start with one skill, separating sets within 10. Assume an adult knows the topic and the family shares an iPad. Support iPhone too.
 
 ## Sample week

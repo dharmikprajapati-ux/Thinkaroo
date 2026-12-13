@@ -1,5 +1,11 @@
 # Curriculum and school fit
 
+## District update • December 12, 2026
+
+Followed the [Katy campus curriculum link](https://jhe.katyisd.org/families/parent-resources) through [elementary math](https://katyisd.instructure.com/courses/46406/pages/math-grade-levels) to the [Grade 1 overview](https://katyisd.instructure.com/courses/46406/pages/math-1st-grade-overview). The overview and the 13 linked standards pages report updates on August 19, 2026. The [Grade 1 family resources](https://katyisd.instructure.com/courses/804981/pages/kisd-first-grade-math) list matching topics and link to Savvas resources. These links do not establish a specific edition for every classroom or reproduction rights.
+
+Use [the 13-chapter map](GRADE1_PLAYTEST_PLAN.md#2-katy-isd-chapter-map) for proposed district sequence and grading periods. Record the source revision. No exact school-year designation was visible in the overview table. Check again each year and let families override the topic. This resolves the earlier open question about the published sequence. Class-specific dates and test content remain unverified.
+
 ## Preliminary source review • 2026-12-12
 
 - [TEA Grade 1 TEKS, June 2024 revision](https://tea.texas.gov/curriculum-and-instruction/curriculum-standards/grade1-teks-062024.pdf), §111.3(b)(3)(B), p. 8, addresses models for joining, separating and comparing within 20 with unknowns in different positions. Separating within 10 with the result missing covers only a subset. Confirm effective rules for the intended school year before release.

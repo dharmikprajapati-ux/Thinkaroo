@@ -1,5 +1,10 @@
 # Session handoff • 2026-12-12
 
+## Latest • family playtest and plan
+App checkpoint 794b578 passed 43 Flutter tests and analysis. No new application changes in this planning pass. The [playtest plan](GRADE1_PLAYTEST_PLAN.md) and [Katy topic evidence](CURRICULUM_STRATEGY.md) supersede earlier scope and pacing assumptions. Current limitations include two overlapping paths, no name welcome, practice on home and overly hard two-digit racing. The 65 goals are a proposed content backlog.
+
+Next implementation starts with a gentle optional race and a saved continuation prompt. Then add local onboarding and dedicated home, followed by the comparison lesson and the rest of the 13-topic sequence. Check legacy progress migration, device restarts and missed-item follow-up. A teacher's weekly schedule and assessments remain unknown.
+
 ## Topic summary and progress rings
 Home cards open each chapter and show completed lessons, latest submitted score and current quiz response count. ProgressRing uses steps in lessons, completed attempts in practice, distinct answered questions in quizzes and elapsed turns in timed modes. Skips and revisits do not inflate counts. See lib/progress_ring.dart and test/chapter_test.dart. All 43 tests passed and Flutter analysis is clean.
 
@@ -28,10 +33,6 @@ Only doctor warning was missing CocoaPods. Check selected plugin requirements be
 - [Requirements](PRODUCT_REQUIREMENTS.md), [curriculum sources](CURRICULUM_STRATEGY.md), [question contracts](QUESTION_FRAMEWORK.md) and [learning rules](LEARNING_ENGINE.md)
 - [Apple layouts](UI_UX_DESIGN.md), [architecture](ARCHITECTURE.md) and [data model](DATABASE_DESIGN.md)
 
-## Resume here
-
-Verify the 2026–27 Katy Grade 1 math unit and grading period from dated district material. Capture evidence and rights status. If unavailable, use a family-selected topic. Draft a skill matrix, three original family specifications and matched baseline and follow-up forms for educator review. Current examples are illustrative. No district adoption, classroom quiz match, educator approval or learning outcomes established. Update this file and AGENTS.md when priorities change.
-
 ## Latest owner direction • 2026-12-12
 
 [School outcomes](SCHOOL_OUTCOMES.md) now defines the family value proposition, fictional report, school comparisons and future parent photo workflow. During unit planning, test the report on comparable, mixed and missing fictional results. Confirm pilot thresholds before recruitment. Manual entry is proposed. No real records, photo processing, model selection or paid experiments authorized.
@@ -42,7 +43,7 @@ Verify the 2026–27 Katy Grade 1 math unit and grading period from dated distri
 
 ## Agent workflow research • 2026-12-12
 
-Saved [a reusable curriculum task and agent repository links](AGENT_WORKFLOW.md). No tools installed. Next action remains the dated Katy unit check above.
+Saved [a reusable curriculum task and agent repository links](AGENT_WORKFLOW.md). No tools installed. District research was updated after the playtest.
 
 The [opinionated tool shortlist](AGENT_WORKFLOW.md#opinionated-tools-for-smaller-changes) adds Ponytail, focused testing and output filtering options. Only the lightweight working rules were adopted. No hooks enabled.
 
