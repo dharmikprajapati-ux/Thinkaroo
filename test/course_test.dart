@@ -11,10 +11,17 @@ void main() {
     () {
       for (int u = 1; u <= 13; u++) {
         for (int seed = 0; seed < 100; seed++) {
-          final r = UnitRecord()..seed = seed;
+          final r = UnitRecord()..startRound(u, roundSeed: seed);
           final seen = <String>{};
           for (int i = 0; i < 10; i++) {
             final q = r.quiz(u, i);
+            if (u <= 5 || (u == 8 && r.goalAt(i) >= 2)) {
+              for (final value in RegExp(
+                r'\d+',
+              ).allMatches([q.ask, q.reason, ...q.options].join(' '))) {
+                expect(int.parse(value[0]!), inInclusiveRange(0, 20));
+              }
+            }
             expect(seen.add(q.ask), isTrue, reason: '$u $i $seed ${q.ask}');
             expect(q.options.toSet().length, 3);
             expect(q.options, contains(q.key));

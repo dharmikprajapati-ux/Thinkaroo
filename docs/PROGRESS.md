@@ -1,6 +1,22 @@
 # Session handoff • 2026-12-12
 
-## Latest • welcome, course and continuation
+## Latest • Math Rally redesign
+
+The static lanes and brief wrong-answer flash were replaced by lib/rally_track.dart and lib/pit_stop.dart. Use Pine Valley through 10, Sunset Bay through 20 and optional Neon City for advanced work. A correct answer passes a rival. The clock waits during a worked example and optional practice. Separate race accuracy by operation from practice and the bonus. On Race again, use up to three misses from the previous ten in new questions. Game data stays outside learning evidence.
+
+Visual previews on iPhone and iPad covered the starting grid, an untimed explanation after a simulated timeout and a two-digit challenge. Corrected car proportions and added animated counters after preview. The suite was deferred per owner preference. No measured school-score improvement yet.
+
+## Previous • Math Garden
+
+Home and submitted chapter quizzes now open Math Garden. See lib/garden.dart for selection and review scheduling, lib/garden_art.dart for flower animation and lib/garden_page.dart for the untimed three-question flow. Progress.garden saves a single in-progress activity and up to 13 blooms with review cues under gardenV1. Clear Learner removes them with the other active data. Rationale and sources in DECISIONS.md.
+
+Flutter analysis clean for lib. Debug simulator build succeeded and launched on iPad and iPhone. Test suite and manual playthrough deferred per owner's testing preference. When requested, check restart after first miss, save failure and retry, a 48-hour return, and that no garden actions change quiz scores. These local changes include the earlier repeatable quiz work.
+
+## Previous • repeatable chapter quizzes
+
+Each new chapter quiz saves a drawV2 list of goal IDs and variations, two draws per goal. New arithmetic uses 0–20 and retains tighter chapter limits. Counting, comparison and place value still cover larger quantities. Keep the legacy taskFor branch for pre-update quizzes. Review and follow-up use the saved goal order. Tests updated but not run per owner preference.
+
+## Previous • welcome, course and continuation
 
 Implemented local optional display name with Pip fallback, dashboard, 13 chapters with 65 short draft lessons and ten-item checks, stored course progress and optional five-item practice after course quizzes and Star Sprint. Existing Addition and Pond pals remain separate. Course uses versioned courseV1 seed and choice indices. Preserve generator behavior for stored answers. The comparison activity animates pairs. Other models, richer feedback, delayed checks for the new course and educator review remain open.
 

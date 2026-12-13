@@ -5,9 +5,11 @@ import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 import 'learning.dart';
 import 'chapter.dart';
 import 'course.dart';
+import 'garden.dart';
 import 'fluency.dart';
 
 class Progress {
+  final garden = Garden();
   final course = List.generate(units.length, (_) => UnitRecord());
   bool welcomed = false;
   bool get needsWelcome => !welcomed && driver == 'Pip';
@@ -72,6 +74,7 @@ class Progress {
   }
 
   String encode() => jsonEncode({
+    'gardenV1': garden.encode(),
     'courseV1': [for (final r in course) r.encode()],
     'welcomed': welcomed,
     'mascot': mascot,
@@ -111,6 +114,7 @@ class Progress {
       ..music = map['music'] ?? false
       ..musicLevel = ((map['musicLevel'] as int?) ?? 35).clamp(1, 100)
       ..still = map['still'] ?? false;
+    if (map['gardenV1'] != null) p.garden.restore(map['gardenV1']);
     final saved = map["courseV1"] as List? ?? [];
     for (final (i, row) in saved.indexed) {
       p.course[i].restore(row);

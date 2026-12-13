@@ -62,7 +62,7 @@ class CardTask {
   final (int, int)? pairs;
 }
 
-CardTask taskFor(int unit, int goal, int variation) {
+CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
   final r = Random(variation * 101 + unit * 5 + goal);
   CardTask pick(
     String title,
@@ -91,14 +91,54 @@ CardTask taskFor(int unit, int goal, int variation) {
     int key,
     String reason, {
     (int, int)? pairs,
-  }) => pick(title, tip, ask, key, reason, [
-    key + 1,
-    if (key > 0) key - 1,
-    key + 2,
-  ], pairs: pairs);
-  final a = 2 + variation % 4, b = 1 + (variation ~/ 4) % 4, s = a + b;
-  final x = 6 + variation % 4, y = 11 - x + (variation ~/ 4) % 4, t = x + y;
-  final d = 2 + variation % 7, n = 12 + variation % 86;
+  }) {
+    final bounded =
+        !legacy &&
+        (unit <= 5 || unit == 6 || (unit == 8 && goal >= 2) || unit >= 12);
+    final limit = unit == 2 ? 10 : 20;
+    return pick(title, tip, ask, key, reason, [
+      if (!bounded || key < limit) key + 1,
+      if (key > 0) key - 1,
+      if (!bounded || key + 2 <= limit) key + 2,
+      if (key >= 2) key - 2,
+    ], pairs: pairs);
+  }
+
+  var a = 2 + variation % 4, b = 1 + (variation ~/ 4) % 4;
+  var x = 6 + variation % 4, y = 11 - x + (variation ~/ 4) % 4;
+  var d = 2 + variation % 7, n = 12 + variation % 86;
+  if (!legacy) {
+    // Build the whole first so every part and every difference is in range.
+    if (unit == 1 || unit == 5 || (unit == 13 && [0, 3, 4].contains(goal))) {
+      final whole = 4 + variation % 17;
+      a = 2 + (variation ~/ 17) % (whole - 3);
+      b = whole - a;
+      if (unit == 5 && goal == 3) a = variation % 11;
+    }
+    if (unit == 2) {
+      d = variation % 11;
+      if (goal == 0 || goal == 4) {
+        final whole = variation % 11;
+        b = (variation ~/ 11) % (whole + 1);
+        a = whole - b;
+      }
+    }
+    if (unit == 3 || unit == 4) {
+      d = variation % 11;
+      final total = 11 + variation % 10;
+      x = goal == 2 && unit == 3
+          ? 6 + variation % 5
+          : 5 + (variation ~/ 10) % 5;
+      y = total - x;
+      if (unit == 4 && goal == 0) b = (variation ~/ 11) % (11 + d);
+    }
+    if (unit == 8 && goal >= 2) {
+      n = goal == 4 ? variation % 11 : 10 + variation % 10;
+      d = 1;
+      a = variation % 10;
+    }
+  }
+  final s = a + b, t = x + y;
   switch ((unit, goal)) {
     case (1, 0):
       return number(
@@ -279,7 +319,7 @@ CardTask taskFor(int unit, int goal, int variation) {
         'Which equals $a + $b?',
         s,
         'Both make $s.',
-        [s + 1, s - 1],
+        [if (legacy || s < 20) s + 1, s - 1, s - 2],
       );
     case (5, 2):
       return number(
@@ -361,7 +401,9 @@ CardTask taskFor(int unit, int goal, int variation) {
         'A hundred has ten tens. Add the ones after it.',
         'One hundred and $k ones make what number?',
         100 + k,
-        '100 + $k = ${100 + k}',
+        legacy
+            ? '100 + $k = ${100 + k}'
+            : 'Write 1 hundred, 0 tens and $k ones.',
       );
     case (7, 2):
     case (7, 3):
@@ -372,7 +414,9 @@ CardTask taskFor(int unit, int goal, int variation) {
         'Jump the same amount each time.',
         '${k * step}, ${(k + 1) * step}, □',
         (k + 2) * step,
-        'Add $step again to reach ${(k + 2) * step}.',
+        legacy
+            ? 'Add $step again to reach ${(k + 2) * step}.'
+            : 'Count by $step again to reach ${(k + 2) * step}.',
       );
     case (8, 0):
       return number(
@@ -418,7 +462,9 @@ CardTask taskFor(int unit, int goal, int variation) {
       return pick(
         'Compare tens',
         'Look at tens before ones.',
-        'Which is greatest?',
+        legacy
+            ? 'Which is greatest?'
+            : 'Which is greatest: ${([n, n + 10, n - 10]..shuffle(r)).join(', ')}?',
         n + 10,
         'It has the most tens.',
         [n, n - 10],
@@ -428,7 +474,9 @@ CardTask taskFor(int unit, int goal, int variation) {
       return pick(
         'Compare ones',
         'When tens match, compare ones.',
-        'Which is least?',
+        legacy
+            ? 'Which is least?'
+            : 'Which is least: ${([k, k + 2, k + 4]..shuffle(r)).join(', ')}?',
         k,
         '$b is the fewest ones.',
         [k + 2, k + 4],
@@ -459,7 +507,9 @@ CardTask taskFor(int unit, int goal, int variation) {
       return pick(
         'Order three numbers',
         'Count from smallest to largest.',
-        'Which comes in the middle?',
+        legacy
+            ? 'Which comes in the middle?'
+            : 'Which comes between ${n - 2} and ${n + 3}?',
         n,
         '${n - 2}, $n, ${n + 3}',
         [n - 2, n + 3],
@@ -664,7 +714,52 @@ class UnitRecord {
   int seed = 0;
   bool get finished => responses.length == 10;
   bool get active => responses.isNotEmpty && !finished;
-  CardTask quiz(int unit, int i) => taskFor(unit, i % 5, seed + (i ~/ 5));
+  // Save the draw, including order, so reloads and review use the same keys.
+  final _draw = <(int, int)>[];
+  bool _legacy = false;
+  int goalAt(int i) => _draw.isEmpty ? i % 5 : _draw[i].$1;
+  CardTask quiz(int unit, int i) => taskFor(
+    unit,
+    goalAt(i),
+    _draw.isEmpty ? seed + i ~/ 5 : _draw[i].$2,
+    legacy: _legacy,
+  );
+
+  void startRound(int unit, {int? roundSeed}) {
+    if (active) return;
+    final previous = finished
+        ? {for (int i = 0; i < 10; i++) quiz(unit, i).ask}
+        : <String>{};
+    seed = roundSeed ?? DateTime.now().microsecondsSinceEpoch;
+    final random = Random(seed);
+    final used = <String>{};
+    responses.clear();
+    _legacy = false;
+    _draw.clear();
+    for (int pass = 0; pass < 2; pass++) {
+      final goals = [0, 1, 2, 3, 4]..shuffle(random);
+      for (final goal in goals) {
+        final start = random.nextInt(1000000);
+        int? fallback;
+        int? fresh;
+        // A three-shape skill may have only one unseen prompt left.
+        for (var offset = 0; offset < 48; offset++) {
+          final variation = start + offset;
+          final ask = taskFor(unit, goal, variation).ask;
+          if (used.contains(ask)) continue;
+          fallback ??= variation;
+          if (!previous.contains(ask)) {
+            fresh = variation;
+            break;
+          }
+        }
+        final chosen = fresh ?? fallback!;
+        used.add(taskFor(unit, goal, chosen).ask);
+        _draw.add((goal, chosen));
+      }
+    }
+  }
+
   void answer(int unit, int choice) {
     if (finished) throw StateError('Already scored');
     final q = quiz(unit, responses.length);
@@ -685,11 +780,19 @@ class UnitRecord {
     'scores': scores,
     'answers': responses,
     'seed': seed,
+    if (!_legacy)
+      'drawV2': [
+        for (final (goal, v) in _draw) [goal, v],
+      ],
   };
   void restore(Map data) {
     done.addAll((data['done'] as List).cast<int>());
     scores.addAll((data['scores'] as List).cast<int>());
     responses.addAll((data['answers'] as List).cast<int>());
     seed = data['seed'];
+    _legacy = data['drawV2'] == null && responses.isNotEmpty;
+    for (final pair in data['drawV2'] ?? []) {
+      _draw.add((pair[0] as int, pair[1] as int));
+    }
   }
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'course.dart';
+import 'garden_page.dart';
 import 'progress.dart';
 import 'progress_ring.dart';
 import 'sprint_page.dart';
@@ -24,13 +25,21 @@ class _CoursePageState extends State<CoursePage> {
     final r = record;
     final missed = <int>{
       for (final (i, v) in r.responses.indexed)
-        if (r.quiz(u, i).options[v] != r.quiz(u, i).key) i % 5,
+        if (r.quiz(u, i).options[v] != r.quiz(u, i).key) r.goalAt(i),
     };
     variant = variant < r.seed + 2 ? r.seed + 2 : variant + 1;
+    final recent = {
+      for (int i = 0; i < 10; i++) r.quiz(u, i).ask,
+      for (final q in extra) q.ask,
+    };
     extra.clear();
     answers.clear();
     for (final j in {...missed, 0, 1, 2, 3, 4}) {
-      extra.add(taskFor(u, j, variant));
+      var task = taskFor(u, j, variant);
+      for (var offset = 1; offset < 48 && recent.contains(task.ask); offset++) {
+        task = taskFor(u, j, variant + offset);
+      }
+      extra.add(task);
     }
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {});
@@ -183,8 +192,7 @@ class _CoursePageState extends State<CoursePage> {
                               : 'Start 10 questions',
                           () {
                             if (record.responses.isEmpty) {
-                              record.seed =
-                                  DateTime.now().millisecondsSinceEpoch % 10000;
+                              record.startRound(u);
                             }
                             open(u, quiz: true);
                           },
@@ -325,7 +333,9 @@ class _CoursePageState extends State<CoursePage> {
     if (!r.finished) {
       final q = r.quiz(u, r.responses.length);
       return [
-        copy('Question ${r.responses.length + 1} of 10'),
+        copy(
+          'Round ${r.scores.length + 1} • Question ${r.responses.length + 1} of 10',
+        ),
         title(q.ask),
         if (widget.speak != null) listen(q.ask),
         for (final (i, v) in q.options.indexed)
@@ -336,19 +346,43 @@ class _CoursePageState extends State<CoursePage> {
       Cheer(still: still, win: r.scores.last >= 8, mascot: widget.p.mascot),
       title('${r.scores.last}/10 correct'),
       copy('Ready to keep going?'),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.local_florist_rounded),
+        label: Text(
+          widget.p.garden.active ? 'Return to my garden' : 'Grow a flower',
+        ),
+        onPressed: () async {
+          widget.speak?.call('');
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => GardenPage(
+                widget.p,
+                widget.save,
+                unit: u,
+                speak: widget.speak,
+              ),
+            ),
+          );
+          if (mounted) {
+            widget.speak?.call('');
+            setState(() {});
+          }
+        },
+      ),
       button('Play 5 more', () => more(u)),
       button(
         'New quiz',
         () => update(() {
-          r.responses.clear();
-          r.seed += 2;
+          r.startRound(u);
         }),
       ),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Done for now'),
       ),
-      for (final (i, v) in r.responses.indexed) review(r.quiz(u, i), v, i % 5),
+      for (final (i, v) in r.responses.indexed)
+        review(r.quiz(u, i), v, r.goalAt(i)),
     ];
   }
 

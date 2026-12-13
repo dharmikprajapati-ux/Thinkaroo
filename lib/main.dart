@@ -16,6 +16,7 @@ import 'chapter_page.dart';
 import 'chapter.dart';
 import 'course.dart';
 import 'course_page.dart';
+import 'garden_page.dart';
 import 'scenery.dart';
 import 'family.dart';
 
@@ -524,6 +525,26 @@ class _LessonState extends State<Lesson> {
 
   bool get still => progress.still || MediaQuery.disableAnimationsOf(context);
 
+  Future<void> visitGarden() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => GardenPage(
+          progress,
+          () {
+            widget.store?.save(progress);
+          },
+          speak: widget.store == null || progress.muted
+              ? null
+              : (text) => audio('speak', text),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (widget.store != null) audio('speak', '');
+    setState(() {});
+  }
+
   Future<void> library([int? unit]) async {
     await Navigator.push(
       context,
@@ -794,6 +815,8 @@ class _LessonState extends State<Lesson> {
                       ),
                       const SizedBox(height: 12),
                       modes(),
+                      const SizedBox(height: 12),
+                      GardenTile(p.garden, still: still, open: visitGarden),
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 14),
                         child: Text(
@@ -847,8 +870,6 @@ class _LessonState extends State<Lesson> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 12),
-
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: sprint,

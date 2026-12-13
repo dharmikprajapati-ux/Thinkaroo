@@ -1,5 +1,8 @@
 # Thinkaroo handoff
 
+## Math Garden
+Keep garden practice optional and separate from school readiness, quiz wins and speed. Preserve gardenV1 snapshots, mute and reduced motion. See docs/DECISIONS.md for the research and docs/PROGRESS.md for the latest checks.
+
 ## Current implementation
 The first welcome, dedicated dashboard, 13 draft chapters and voluntary five-question practice are in the workspace. See lib/course.dart and lib/course_page.dart. Owner asks to minimize testing token use. Avoid repeated runs or verbose output. Verification is deferred until requested.
 
@@ -30,5 +33,5 @@ For audio changes, audition the music and the loop seam. Verify the bundled asse
 
 ## Fluency handoff
 Keep Star Sprint optional. Generate facts offline with lib/fluency.dart. Preserve the three-win Math Rally gate across timed and untimed quizzes and the local nickname in Parents. Keep speed rewards separate from school readiness. See docs/PROGRESS.md for verification.
-Math Rally defaults to untimed facts within 10. Keep the timer and two-digit challenge optional. Speed only affects the gauge, motion and sound, never rank or learning evidence.
+Math Rally defaults to untimed facts within 10. Preserve the middle track through 20, untimed pit stops and separate practice counts. Keep the timer and two-digit challenge optional. Speed only affects the gauge, motion and sound, never rank or learning evidence.
 Use ProgressRing for activity completion. Show latest quiz accuracy separately from lesson completion on topic cards.
