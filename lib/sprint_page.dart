@@ -54,9 +54,13 @@ class _SprintPageState extends State<SprintPage> with WidgetsBindingObserver {
     }
   }
 
-  void start() {
+  int rounds = 0;
+  void start([Sprint? previous]) {
     setState(() {
-      game = Sprint(DateTime.now().microsecondsSinceEpoch, drill: drill);
+      final seed = DateTime.now().microsecondsSinceEpoch;
+      game = previous == null
+          ? Sprint(seed, drill: drill)
+          : Sprint.more(seed, previous);
       paused = false;
       waiting = false;
       newBest = false;
@@ -109,6 +113,7 @@ class _SprintPageState extends State<SprintPage> with WidgetsBindingObserver {
     watch.stop();
     g.pick(answer, watch.elapsed);
     if (g.finished) {
+      rounds++;
       final locked = !p.unlocked;
       if (g.won) p.sprintWins++;
       p.stars += g.stars;
@@ -192,7 +197,9 @@ class _SprintPageState extends State<SprintPage> with WidgetsBindingObserver {
                         child: const Text('Resume'),
                       ),
                     ] else ...[
-                      title('Question ${g.responses.length + 1} of 10'),
+                      title(
+                        'Question ${g.responses.length + 1} of ${g.items.length}',
+                      ),
                       LinearProgressIndicator(
                         value: seconds / 15,
                         minHeight: 10,
@@ -316,17 +323,26 @@ class _SprintPageState extends State<SprintPage> with WidgetsBindingObserver {
           : 'Nice practice, ${p.driver}!',
     ),
     caption(
-      '${g.correct}/10 correct • ${g.fast} quick\n+${g.stars} stars • ${p.stars} saved',
+      '${g.correct}/${g.items.length} correct • ${g.fast} quick\n+${g.stars} stars • ${p.stars} saved',
     ),
     if (newBest) title('New speed record!'),
     caption(
-      !g.won
-          ? 'Try the missed facts slowly first.'
-          : g.fast == 10
-          ? 'All ten in five seconds each!'
-          : 'Try one more quick answer next time.',
+      g.correct < g.items.length
+          ? 'Review your missed facts below.'
+          : 'You solved every one!',
     ),
     caption(p.rallyStatus),
+    title(rounds.isEven ? 'Time for a stretch?' : 'Ready to keep going?'),
+    FilledButton.icon(
+      onPressed: () => start(g),
+      icon: const Icon(Icons.play_arrow),
+      label: const Text('Play 5 more'),
+    ),
+    const Text('Extra practice earns stars only.', textAlign: TextAlign.center),
+    TextButton(
+      onPressed: () => Navigator.pop(context, false),
+      child: const Text('Done for now'),
+    ),
     if (p.unlocked)
       FilledButton.icon(
         onPressed: () => Navigator.pop(context, true),

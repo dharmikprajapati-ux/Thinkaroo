@@ -66,6 +66,7 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      await tap('Use Pip');
       await tap('Chapter 1 • Pond pals');
       await tap('Put groups together');
       await tap('Add a frog');

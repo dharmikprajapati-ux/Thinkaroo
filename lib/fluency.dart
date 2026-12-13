@@ -68,6 +68,35 @@ class Sprint {
     }
     items.shuffle(random);
   }
+  Sprint.more(int seed, Sprint previous) : drill = previous.drill {
+    final random = Random(seed);
+    final used = previous.items.map((q) => q.worked).toSet();
+    final missed = previous.items.indexed
+        .where((e) => previous.starsAt(e.$1) == 0)
+        .map((e) => e.$2)
+        .take(2)
+        .toList();
+    for (var i = 0; i < 5; i++) {
+      final target = i < missed.length ? missed[i] : null;
+      final plus =
+          target?.plus ??
+          (drill == Drill.mixed ? i.isEven : drill == Drill.plus);
+      final blank = target?.blank ?? (i == 4 ? random.nextInt(2) : 2);
+      final pairs = [
+        for (int a = 0; a <= 10; a++)
+          for (int b = 0; b <= 10; b++)
+            if (plus ? a + b <= 10 : b <= a) (a, b),
+      ]..shuffle(random);
+      for (final (a, b) in pairs) {
+        final fact = Fact(a, b, plus, blank, random);
+        if (used.add(fact.worked)) {
+          items.add(fact);
+          break;
+        }
+      }
+    }
+  }
+  bool get practice => items.length == 5;
   static const limit = Duration(seconds: 15);
   static const quick = Duration(seconds: 5);
   final Drill drill;
@@ -82,7 +111,7 @@ class Sprint {
       : 1;
   int get correct => responses.indexed.where((e) => starsAt(e.$1) > 0).length;
   int get fast => responses.indexed.where((e) => starsAt(e.$1) == 2).length;
-  bool get won => finished && winsQuiz(correct, items.length);
+  bool get won => !practice && finished && winsQuiz(correct, items.length);
   int get stars => correct + fast;
   void pick(int? choice, Duration elapsed) {
     if (finished) throw StateError('Quiz complete');

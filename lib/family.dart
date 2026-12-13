@@ -178,7 +178,7 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('Driver nickname'),
+        title: const Text('Student nickname'),
         content: TextFormField(
           initialValue: name,
           maxLength: 10,
@@ -205,7 +205,9 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
     );
     if (value != null && mounted) {
       update(() {
-        final next = db.load()..driver = value.isEmpty ? 'Pip' : value;
+        final next = db.load()
+          ..welcomed = true
+          ..driver = value.isEmpty ? 'Pip' : value;
         db.save(next);
       });
     }
@@ -507,7 +509,7 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('Driver: ${progress.driver}'),
+                      title: Text('Student: ${progress.driver}'),
                       subtitle: const Text('On this device only'),
                       trailing: const Icon(Icons.edit_outlined),
                       onTap: editDriver,

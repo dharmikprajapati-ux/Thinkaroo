@@ -4,14 +4,22 @@ import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 
 import 'learning.dart';
 import 'chapter.dart';
+import 'course.dart';
 import 'fluency.dart';
 
 class Progress {
+  final course = List.generate(units.length, (_) => UnitRecord());
+  bool welcomed = false;
+  bool get needsWelcome => !welcomed && driver == 'Pip';
   String mascot = '';
   String driver = 'Pip';
   int storyWins = 0, sprintWins = 0, stars = 0;
   final bestFast = <Drill, int>{};
   int get victories =>
+      course
+          .expand((r) => r.scores)
+          .where((score) => winsQuiz(score, 10))
+          .length +
       storyWins +
       sprintWins +
       [chapter, addition].fold<int>(
@@ -64,6 +72,8 @@ class Progress {
   }
 
   String encode() => jsonEncode({
+    'courseV1': [for (final r in course) r.encode()],
+    'welcomed': welcomed,
     'mascot': mascot,
     'driver': driver,
     'storyWins': storyWins,
@@ -87,6 +97,7 @@ class Progress {
   static Progress decode(String data) {
     final map = jsonDecode(data);
     final p = Progress()
+      ..welcomed = map['welcomed'] ?? false
       ..mascot = map['mascot'] ?? ''
       ..driver = map['driver'] ?? 'Pip'
       ..storyWins = map['storyWins'] ?? 0
@@ -100,6 +111,10 @@ class Progress {
       ..music = map['music'] ?? false
       ..musicLevel = ((map['musicLevel'] as int?) ?? 35).clamp(1, 100)
       ..still = map['still'] ?? false;
+    final saved = map["courseV1"] as List? ?? [];
+    for (final (i, row) in saved.indexed) {
+      p.course[i].restore(row);
+    }
     for (final drill in Drill.values) {
       final int? best = map['bestFast']?[drill.name];
       if (best != null) p.bestFast[drill] = best;

@@ -1,6 +1,12 @@
 # Session handoff • 2026-12-12
 
-## Latest • race speed and audio
+## Latest • welcome, course and continuation
+
+Implemented local optional display name with Pip fallback, dashboard, 13 chapters with 65 short draft lessons and ten-item checks, stored course progress and optional five-item practice after course quizzes and Star Sprint. Existing Addition and Pond pals remain separate. Course uses versioned courseV1 seed and choice indices. Preserve generator behavior for stored answers. The comparison activity animates pairs. Other models, richer feedback, delayed checks for the new course and educator review remain open.
+
+Last run found a duplicate subtraction prompt between count-back and stop-at-ten tasks. Changed count-back to number-line language. Owner requested no further testing. No test rerun after that change. The requested iOS debug build succeeded and was installed and launched on the iPad and iPhone simulators.
+
+## Previous • race speed and audio
 
 Math Rally now starts with four facts within 5 and continues within 10. Timer and advanced two-digit track are independent opt-ins. Correct answers give cumulative +10 mph through 3 seconds, +7 through 6 and +4 thereafter. All pass one car. App mute overrides a local sound toggle. Five original WAVs use a separate iOS player. Replay starts at zero speed. No learning records changed.
 

@@ -9,10 +9,14 @@ class ChapterPage extends StatefulWidget {
   const ChapterPage({
     super.key,
     required this.progress,
+    this.initialGoal,
+    this.initialQuiz = false,
     required this.save,
     required this.speak,
   });
   final ChapterProgress progress;
+  final LessonGoal? initialGoal;
+  final bool initialQuiz;
   final VoidCallback save;
   final ValueChanged<String>? speak;
   @override
@@ -21,8 +25,9 @@ class ChapterPage extends StatefulWidget {
 
 class _ChapterPageState extends State<ChapterPage> {
   ChapterProgress get p => widget.progress;
-  LessonGoal? goal;
-  bool quiz = false, failed = false, reviewing = false;
+  late LessonGoal? goal = widget.initialGoal;
+  late bool quiz = widget.initialQuiz;
+  bool failed = false, reviewing = false;
   int moved = 0;
   final tries = <int>[];
   final scroll = ScrollController();

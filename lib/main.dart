@@ -14,6 +14,8 @@ import 'sprint_page.dart';
 import 'fluency.dart';
 import 'chapter_page.dart';
 import 'chapter.dart';
+import 'course.dart';
+import 'course_page.dart';
 import 'scenery.dart';
 import 'family.dart';
 
@@ -99,6 +101,23 @@ class _LessonState extends State<Lesson> {
   int? get selection => progress.selection;
   int get removed => quiz ? 0 : progress.removed;
   bool failed = false;
+  bool home = true;
+  final name = TextEditingController();
+  void enter(Mode selected) {
+    save(() {
+      home = false;
+      progress.mode = selected;
+    });
+  }
+
+  void welcome(String value) {
+    FocusScope.of(context).unfocus();
+    save(() {
+      progress.driver = value.trim().isEmpty ? 'Pip' : value.trim();
+      progress.welcomed = true;
+    });
+    name.clear();
+  }
 
   FollowUp? check;
   Timer? timer;
@@ -133,6 +152,7 @@ class _LessonState extends State<Lesson> {
   @override
   void dispose() {
     timer?.cancel();
+    name.dispose();
     super.dispose();
   }
 
@@ -256,6 +276,7 @@ class _LessonState extends State<Lesson> {
     if (!mounted) return;
     try {
       progress = widget.store!.load();
+      if (progress.needsWelcome) home = true;
       setState(refreshCheck);
       syncMusic();
     } catch (_) {
@@ -503,6 +524,369 @@ class _LessonState extends State<Lesson> {
 
   bool get still => progress.still || MediaQuery.disableAnimationsOf(context);
 
+  Future<void> library([int? unit]) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => CoursePage(
+          progress,
+          () {
+            widget.store?.save(progress);
+          },
+          resume: unit,
+          speak: widget.store == null || progress.muted
+              ? null
+              : (text) => audio("speak", text),
+        ),
+      ),
+    );
+    if (widget.store != null && mounted) audio("speak", "");
+    if (mounted) setState(() {});
+  }
+
+  Widget dashboard(bool small) {
+    final p = progress;
+    final intro = p.needsWelcome;
+    final paths = [p.addition, p.chapter];
+    final draft = paths
+        .where((c) => !c.submitted && c.answers.isNotEmpty)
+        .firstOrNull;
+    final active = [mode, ...Mode.values.where((m) => m != mode)].where((m) {
+      final saved = p.sessions[m]!;
+      return !saved.submitted &&
+          (saved.assignment != null ||
+              saved.focus != null ||
+              saved.attempts.any((a) => a.last != null) ||
+              p.positions[m] != 0 ||
+              (m == Mode.practice && (p.selection != null || p.removed > 0)));
+    }).firstOrNull;
+    final due =
+        check != null &&
+        widget.store != null &&
+        check!.ready(widget.store!.now());
+    final path = paths
+        .where((c) => c.completed.length < c.lessons.length)
+        .firstOrNull;
+    final next = path?.lessons
+        .where((g) => !path.completed.contains(g))
+        .firstOrNull;
+    final courseDraft = p.course.indexWhere((r) => r.active);
+    final chapterIndex = p.course.indexWhere(
+      (r) => r.done.length < 5 || r.scores.isEmpty,
+    );
+    String task;
+    VoidCallback launch;
+    if (active != null) {
+      task = p.sessions[active]!.assignment != null
+          ? 'My assignment'
+          : active == Mode.quiz
+          ? 'Finish your quiz'
+          : 'Continue practice';
+      launch = () => enter(active);
+    } else if (courseDraft >= 0) {
+      task = 'Resume ${units[courseDraft]}';
+      launch = () => library(courseDraft + 1);
+    } else if (draft != null) {
+      task = 'Resume ${draft.addition ? 'addition' : 'Pond pals'} quiz';
+      launch = () => chapter(draft, test: true);
+    } else if (p.queued != null && p.canStart) {
+      task = 'My assignment';
+      launch = () => save(() {
+        p.startAssignment();
+        home = false;
+      });
+    } else if (due) {
+      task = 'Try one on your own';
+      launch = () => enter(Mode.practice);
+    } else if (chapterIndex >= 0) {
+      task = '${badges[chapterIndex]}  ${units[chapterIndex]}';
+      launch = () => library(chapterIndex + 1);
+    } else if (path != null && next != null) {
+      task = next.title;
+      launch = () => chapter(path, goal: next);
+    } else {
+      task = 'Mixed practice';
+      launch = () => enter(Mode.practice);
+    }
+    return Scaffold(
+      body: CustomPaint(
+        painter: const Landscape(),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: intro ? 510 : 780),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(small ? 14 : 26),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header(small),
+                    const SizedBox(height: 18),
+                    if (failed)
+                      FilledButton(
+                        onPressed: () => save(() {}),
+                        child: const Text('Progress not saved. Retry'),
+                      )
+                    else if (intro) ...[
+                      Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(32),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 150,
+                              width: double.infinity,
+                              child: CustomPaint(
+                                painter: const Landscape(pond: true),
+                                child: Center(
+                                  child: IconButton(
+                                    tooltip: 'Pick a buddy',
+                                    onPressed: chooseMascot,
+                                    icon: SizedBox.square(
+                                      dimension: 98,
+                                      child: avatar(p.mascot),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: chooseMascot,
+                              icon: const Icon(Icons.pets_rounded),
+                              label: const Text('Choose your math buddy'),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(22, 4, 22, 14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Text(
+                                    'What should I call you?',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w900,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  TextField(
+                                    controller: name,
+                                    maxLength: 10,
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    decoration: const InputDecoration(
+                                      labelText: 'First name or nickname',
+                                      helperText: 'Saved only on this device.',
+                                      prefixIcon: Icon(Icons.face_rounded),
+                                    ),
+                                    onSubmitted: welcome,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  FilledButton.icon(
+                                    onPressed: () => welcome(name.text),
+                                    icon: const Icon(Icons.play_arrow_rounded),
+                                    label: const Text('Let’s play'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => welcome('Pip'),
+                                    child: const Text('Use Pip'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      Container(
+                        padding: EdgeInsets.all(small ? 18 : 26),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(28),
+                          gradient: const LinearGradient(
+                            colors: [Color(0xff133653), Color(0xff006f70)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Hi, ${p.driver}!',
+                                    style: TextStyle(
+                                      fontSize: small ? 28 : 36,
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '★ ${p.stars}',
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    color: Color(0xffffdf88),
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'UP NEXT',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          letterSpacing: 1.5,
+                                          color: Color(0xff86efdb),
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      Text(
+                                        task,
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xffffd36c,
+                                          ),
+                                          foregroundColor: ink,
+                                        ),
+                                        onPressed: launch,
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                        ),
+                                        label: const Text('Let’s go'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                CircleAvatar(
+                                  radius: small ? 42 : 58,
+                                  backgroundColor: const Color(0xffd7faf0),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: avatar(p.mascot),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      modes(),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: Text(
+                          'My chapters',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 21,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => library(),
+                        icon: const Icon(Icons.map_rounded),
+                        label: const Text('Explore 13 chapters'),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          '${p.course.fold<int>(0, (count, r) => count + r.done.length)} of 65 lessons complete',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: LayoutBuilder(
+                          builder: (context, space) {
+                            final stacked =
+                                space.maxWidth < 320 ||
+                                MediaQuery.textScalerOf(context).scale(14) > 19;
+                            return Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: [
+                                for (final path in [
+                                  progress.addition,
+                                  progress.chapter,
+                                ])
+                                  SizedBox(
+                                    width: stacked
+                                        ? space.maxWidth
+                                        : (space.maxWidth - 10) / 2,
+                                    child: topicCard(path),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: sprint,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xff5946aa),
+                        ),
+                        icon: const Icon(
+                          Icons.bolt_rounded,
+                          color: Color(0xffffd066),
+                        ),
+                        label: const Text('Star Sprint'),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        p.rallyStatus,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (widget.store != null)
+                        TextButton.icon(
+                          onPressed: history,
+                          icon: const Icon(Icons.history),
+                          label: const Text('History'),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget topicCard(ChapterProgress path) {
     final last = path.history.lastOrNull;
     final accent = path.addition ? teal : const Color(0xff5946aa);
@@ -574,7 +958,11 @@ class _LessonState extends State<Lesson> {
     );
   }
 
-  Future<void> chapter(ChapterProgress path) async {
+  Future<void> chapter(
+    ChapterProgress path, {
+    LessonGoal? goal,
+    bool test = false,
+  }) async {
     void read(String text) {
       audio('speak', text);
     }
@@ -585,6 +973,8 @@ class _LessonState extends State<Lesson> {
       MaterialPageRoute<void>(
         builder: (_) => ChapterPage(
           progress: path,
+          initialGoal: goal,
+          initialQuiz: test,
           save: () {
             widget.store?.save(progress);
           },
@@ -690,8 +1080,12 @@ class _LessonState extends State<Lesson> {
               m == Mode.quiz
                   ? Icons.fact_check_rounded
                   : Icons.auto_stories_rounded,
-              mode == m,
+              !home && mode == m,
               () {
+                if (home) {
+                  enter(m);
+                  return;
+                }
                 if (mode == m) return;
                 if (widget.store != null) {
                   device.invokeMethod<void>('speak', '').catchError((_) {});
@@ -790,6 +1184,7 @@ class _LessonState extends State<Lesson> {
       final w = viewport.maxWidth;
       final small = w < 600;
       final margin = small ? 14.0 : 32.0;
+      if (home) return dashboard(small);
       return Scaffold(
         body: CustomPaint(
           painter: const Landscape(),
@@ -806,7 +1201,19 @@ class _LessonState extends State<Lesson> {
                         margin,
                         small ? 4 : 14,
                       ),
-                      child: header(small),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Home',
+                            icon: const Icon(Icons.home_rounded, color: teal),
+                            onPressed: () {
+                              if (widget.store != null) audio('speak', '');
+                              setState(() => home = true);
+                            },
+                          ),
+                          Expanded(child: header(small)),
+                        ],
+                      ),
                     ),
                     Expanded(
                       child: LayoutBuilder(
@@ -834,75 +1241,6 @@ class _LessonState extends State<Lesson> {
                                       maxWidth: 500,
                                     ),
                                     child: modes(),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    alignment: WrapAlignment.center,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 14,
-                                    children: [
-                                      const Text(
-                                        'My progress',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          color: ink,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                      FilledButton.icon(
-                                        onPressed: sprint,
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: const Color(
-                                            0xff5946aa,
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.bolt_rounded,
-                                          color: Color(0xffffd066),
-                                        ),
-                                        label: const Text('Star Sprint'),
-                                      ),
-                                      if (quiz || progress.stars > 0)
-                                        Text(
-                                          '★ ${progress.stars}   •   ${progress.rallyStatus}',
-                                          style: const TextStyle(
-                                            color: ink,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 720,
-                                    ),
-                                    child: LayoutBuilder(
-                                      builder: (context, space) {
-                                        final stacked =
-                                            space.maxWidth < 320 ||
-                                            MediaQuery.textScalerOf(context)
-                                                    .scale(14) >
-                                                19;
-                                        return Wrap(
-                                          spacing: 10,
-                                          runSpacing: 8,
-                                          children: [
-                                            for (final path in [
-                                              progress.addition,
-                                              progress.chapter,
-                                            ])
-                                              SizedBox(
-                                                width: stacked
-                                                    ? space.maxWidth
-                                                    : (space.maxWidth - 10) / 2,
-                                                child: topicCard(path),
-                                              ),
-                                          ],
-                                        );
-                                      },
-                                    ),
                                   ),
                                   const SizedBox(height: 12),
                                   if (progress.queued != null)

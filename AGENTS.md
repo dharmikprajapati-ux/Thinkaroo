@@ -1,5 +1,8 @@
 # Thinkaroo handoff
 
+## Current implementation
+The first welcome, dedicated dashboard, 13 draft chapters and voluntary five-question practice are in the workspace. See lib/course.dart and lib/course_page.dart. Owner asks to minimize testing token use. Avoid repeated runs or verbose output. Verification is deferred until requested.
+
 ## Latest playtest direction
 Plan first. See [Grade 1 playtest plan](docs/GRADE1_PLAYTEST_PLAN.md). Cruise and race rewards are implemented. Next plan items are voluntary continuation for learning rounds, a first-name or nickname welcome and a dedicated home. Use the 13-topic Katy overview in docs/CURRICULUM_STRATEGY.md. The plan is proposed, not shipped.
 

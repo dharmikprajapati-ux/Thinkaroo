@@ -132,6 +132,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    await tap('Use Pip');
     await tap('Parents');
     await t.enterText(find.byType(EditableText).first, '111111');
     await tap('Unlock');

@@ -31,7 +31,7 @@ void main() {
       await t.tap(find.byTooltip(name));
       await t.pumpAndSettle();
       expect(db.load().mascot, emoji);
-      expect(find.text('🦊'), emoji.isEmpty ? findsNothing : findsOneWidget);
+      expect(find.text('🦊'), emoji.isEmpty ? findsNothing : findsNWidgets(2));
     }
   });
 
@@ -123,6 +123,7 @@ void main() {
     }
 
     await start();
+    await tap('Use Pip');
     await tap('Quiz');
     await tap('4');
     await tap('Next');
@@ -130,6 +131,7 @@ void main() {
     db.close();
     db = open();
     await start();
+    await tap('Let’s go');
     expect(
       find.text(generateRound(quiz: true, round: 0)[1].text),
       findsOneWidget,
@@ -183,6 +185,10 @@ void main() {
     testWidgets('One uncoached answer and history at $hours hours', (t) async {
       practice();
       await t.pumpWidget(Thinkaroo(store: db, initial: db.load()));
+      await t.tap(find.text('Use Pip'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Practice'));
+      await t.pumpAndSettle();
       expect(find.textContaining('Independent check opens'), findsOneWidget);
       now = now.add(Duration(hours: hours));
       await t.pump(Duration(hours: hours));

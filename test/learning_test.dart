@@ -56,6 +56,8 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      await tap('Use Pip');
+      await tap('Practice');
       await tap('8');
       await tap('Check');
       expect(

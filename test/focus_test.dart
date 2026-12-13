@@ -67,7 +67,9 @@ void main() {
         ..answer(2, 10)
         ..submit();
       db.save(p);
-      await t.pumpWidget(Thinkaroo(initial: p, store: db));
+      await t.pumpWidget(Thinkaroo(initial: p..welcomed = true, store: db));
+      await t.tap(find.text('Quiz'));
+      await t.pumpAndSettle();
       final start = find.text('Start focused practice');
       await t.ensureVisible(start);
       await t.tap(start);
@@ -93,7 +95,9 @@ void main() {
       ..answer(2, 10)
       ..submit();
     db.save(p);
-    await t.pumpWidget(Thinkaroo(initial: p, store: db));
+    await t.pumpWidget(Thinkaroo(initial: p..welcomed = true, store: db));
+    await t.tap(find.text('Quiz'));
+    await t.pumpAndSettle();
     final resume = find.text('Finish current practice');
     await t.ensureVisible(resume);
     await t.tap(resume);
