@@ -1,6 +1,12 @@
 # Session handoff • 2026-12-12
 
-## Latest • family playtest and plan
+## Latest • race speed and audio
+
+Math Rally now starts with four facts within 5 and continues within 10. Timer and advanced two-digit track are independent opt-ins. Correct answers give cumulative +10 mph through 3 seconds, +7 through 6 and +4 thereafter. All pass one car. App mute overrides a local sound toggle. Five original WAVs use a separate iOS player. Replay starts at zero speed. No learning records changed.
+
+47 tests passed. Flutter analysis clean. Simulator build includes the five cues and launched on iPad and iPhone. Auditioned source clips and a music loop seam with a turbo cue. Native speaker output and physical device timing are unverified. Next address voluntary continuation in learning rounds, onboarding and the dedicated dashboard. The chapter expansion remains planned.
+
+## Previous • family playtest and plan
 App checkpoint 794b578 passed 43 Flutter tests and analysis. No new application changes in this planning pass. The [playtest plan](GRADE1_PLAYTEST_PLAN.md) and [Katy topic evidence](CURRICULUM_STRATEGY.md) supersede earlier scope and pacing assumptions. Current limitations include two overlapping paths, no name welcome, practice on home and overly hard two-digit racing. The 65 goals are a proposed content backlog.
 
 Next implementation starts with a gentle optional race and a saved continuation prompt. Then add local onboarding and dedicated home, followed by the comparison lesson and the rest of the 13-topic sequence. Check legacy progress migration, device restarts and missed-item follow-up. A teacher's weekly schedule and assessments remain unknown.

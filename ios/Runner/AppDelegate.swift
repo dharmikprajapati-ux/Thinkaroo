@@ -18,6 +18,11 @@ import Security
     let asset = registrar.lookupKey(forAsset: "assets/quiet.wav")
     musicURL = Bundle.main.url(forResource: asset, withExtension: nil)
       ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/quiet.wav")
+    for cue in ["start", "boost", "quick", "turbo", "win"] {
+      let path = registrar.lookupKey(forAsset: "assets/rally/\(cue).wav")
+      rallyURLs[cue] = Bundle.main.url(forResource: path, withExtension: nil)
+        ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/rally/\(cue).wav")
+    }
     let channel = FlutterMethodChannel(name: "thinkaroo/family", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, reply in
       self?.handle(call, reply)
@@ -41,6 +46,8 @@ import Security
     return true
   }
 
+  private var rallyURLs: [String: URL] = [:]
+  private var rallyPlayer: AVAudioPlayer?
   private var musicURL: URL?
   private var music: AVAudioPlayer?
   private let pinQuery: [String: Any] = [
@@ -89,6 +96,15 @@ import Security
         voice.speak(line)
       } else {
         _ = resumeMusic()
+      }
+      reply(nil)
+    case "rallySound":
+      rallyPlayer?.stop()
+      rallyPlayer = nil
+      if let cue = call.arguments as? String, let url = rallyURLs[cue], narration == nil {
+        rallyPlayer = try? AVAudioPlayer(contentsOf: url)
+        rallyPlayer?.volume = 0.48
+        rallyPlayer?.play()
       }
       reply(nil)
     case "music":

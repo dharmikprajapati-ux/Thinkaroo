@@ -665,6 +665,7 @@ class _LessonState extends State<Lesson> {
       context,
       MaterialPageRoute<void>(
         builder: (_) => RacePage(
+          muted: progress.muted,
           still: still,
           driver: progress.driver,
           mascot: progress.mascot,

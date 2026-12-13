@@ -1,3 +1,5 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:thinkaroo/family.dart' show device;
 import 'package:thinkaroo/progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thinkaroo/race.dart';
@@ -8,7 +10,7 @@ void main() {
     'Two-digit races have four trick turns and one valid choice per turn',
     () {
       for (var i = 0; i < 100; i++) {
-        final items = Race(i).items;
+        final items = Race(i, challenge: true).items;
         final main = items.take(10);
         expect(main.where((q) => q.add).length, 5);
         expect(main.where((q) => q.task != RaceTask.result).length, 4);
@@ -38,13 +40,49 @@ void main() {
       }
     },
   );
+  test('Cruise starts through five, never exceeds ten and has no puzzles', () {
+    for (int i = 0; i < 100; i++) {
+      final g = Race(i);
+      expect(g.items.length, 13);
+      expect(g.items.take(10).where((q) => q.add).length, 5);
+      for (final (index, q) in g.items.indexed) {
+        expect(q.task, RaceTask.result);
+        expect([
+          q.start,
+          q.change,
+          q.answer,
+        ], everyElement(inInclusiveRange(1, index < 4 ? 5 : 10)));
+        expect(q.choices.toSet().length, 3);
+        expect(q.choices, contains(q.answer));
+      }
+    }
+  });
+  test('Faster correct answers add speed, never extra places', () {
+    final g = Race(1)..begin();
+    for (final (ms, delta) in [
+      (3000, 10),
+      (3001, 7),
+      (6000, 7),
+      (6001, 4),
+      (40000, 4),
+    ]) {
+      final speed = g.speed, position = g.position;
+      g.answer(g.current.answer, elapsed: Duration(milliseconds: ms));
+      expect(g.speed, speed + delta);
+      expect(g.position, position - 1);
+    }
+    g.answer(-1, elapsed: Duration.zero);
+    g.answer(null, elapsed: const Duration(seconds: 15));
+    expect(g.speed, 32);
+    expect(g.position, 6);
+  });
   test('Perfect race reaches first directly', () {
     for (var i = 0; i < 50; i++) {
       final game = Race(i)..begin();
       expect(game.items.map((q) => q.worked).toSet().length, 13);
       for (var n = 0; n < 10; n++) {
         final before = game.distance;
-        game.answer(game.current.answer);
+        game.answer(game.current.answer, elapsed: const Duration(seconds: 9));
         expect(game.distance, greaterThan(before));
       }
       expect(game.position, 1);
@@ -55,38 +93,92 @@ void main() {
   test('Three bonus strikes win without inflating the original score', () {
     final g = Race(3)
       ..begin()
-      ..answer(null);
+      ..answer(null, elapsed: const Duration(seconds: 15));
     for (var i = 1; i < 10; i++) {
-      g.answer(g.current.answer);
+      g.answer(g.current.answer, elapsed: Duration.zero);
     }
     expect(g.position, 2);
     expect(g.phase, Phase.offer);
     g.begin();
     for (var i = 0; i < 3; i++) {
-      g.answer(g.current.answer);
+      g.answer(g.current.answer, elapsed: Duration.zero);
     }
     expect(g.position, 1);
     expect(g.score, 9);
+    expect(g.speed, 120);
     expect(g.phase, Phase.finish);
   });
   test('Bonus timeout or miss keeps original place', () {
     for (final timeout in [true, false]) {
       final g = Race(4)..begin();
       for (var i = 0; i < 10; i++) {
-        g.answer(null);
+        g.answer(null, elapsed: const Duration(seconds: 15));
       }
       g.begin();
-      g.answer(g.current.answer);
+      g.answer(g.current.answer, elapsed: Duration.zero);
       g.answer(
         timeout
             ? null
             : g.current.choices.firstWhere((v) => v != g.current.answer),
+        elapsed: Duration.zero,
       );
       expect(g.phase, Phase.finish);
       expect(g.position, 11);
       expect(g.timeouts, timeout ? 11 : 10);
     }
   });
+  for (final muted in [false, true]) {
+    testWidgets('Turbo gauge and native sounds with mute set to $muted', (
+      t,
+    ) async {
+      await t.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final events = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(device, (call) async {
+        if (call.method == 'rallySound') events.add(call.arguments as String);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(device, null));
+      await t.pumpWidget(
+        MaterialApp(
+          home: RacePage(driver: 'Pip', still: muted, muted: muted),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final f = find.text(label);
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await tap('Start race');
+      expect(find.text('15 s'), findsNothing);
+      expect(find.text('0 mph'), findsOneWidget);
+      for (int i = 0; i < 10; i++) {
+        final terms = t
+            .widget<Text>(find.textContaining('= ?'))
+            .data!
+            .split(' ');
+        final a = int.parse(terms[0]), b = int.parse(terms[2]);
+        await tap('${terms[1] == '+' ? a + b : a - b}');
+        expect(find.text('${(i + 1) * 10} mph'), findsOneWidget);
+        await t.pump(const Duration(milliseconds: 1200));
+        await t.pumpAndSettle();
+      }
+      expect(find.text('First place!'), findsOneWidget);
+      expect(events, muted ? [] : ['start', ...List.filled(9, 'turbo'), 'win']);
+      await tap('Race again');
+      expect(find.text('0 mph'), findsOneWidget);
+      if (!muted) {
+        await t.tap(find.byTooltip('Mute race sounds'));
+        await t.pumpAndSettle();
+        expect(events.last, 'stop');
+      }
+    });
+  }
   testWidgets('Race can pause and return without touching practice', (t) async {
     await t.pumpWidget(
       Thinkaroo(
@@ -98,11 +190,16 @@ void main() {
     await t.tap(find.text('Race'));
     await t.pumpAndSettle();
     expect(find.text('Nova'), findsOneWidget);
+    await t.ensureVisible(find.text('15s timer'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('15s timer'));
+    await t.pumpAndSettle();
     await t.ensureVisible(find.text('Start race'));
     await t.pumpAndSettle();
     await t.tap(find.text('Start race'));
     await t.pumpAndSettle();
     expect(find.text('Question 1 of 10'), findsOneWidget);
+    expect(find.text('15 s'), findsOneWidget);
     await t.tap(find.byTooltip('Pause race'));
     await t.pumpAndSettle();
     expect(find.text('Resume'), findsOneWidget);
