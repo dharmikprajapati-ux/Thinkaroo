@@ -1,8 +1,43 @@
+import 'package:thinkaroo/progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thinkaroo/race.dart';
 import 'package:thinkaroo/main.dart';
 
 void main() {
+  test(
+    'Two-digit races have four trick turns and one valid choice per turn',
+    () {
+      for (var i = 0; i < 100; i++) {
+        final items = Race(i).items;
+        final main = items.take(10);
+        expect(main.where((q) => q.add).length, 5);
+        expect(main.where((q) => q.task != RaceTask.result).length, 4);
+        expect(main.where((q) => q.task == RaceTask.balance).length, 2);
+        for (final q in items) {
+          expect(q.choices.toSet().length, 3);
+          expect(q.choices, everyElement(inInclusiveRange(10, 99)));
+          int evaluate(String side) {
+            final parts = side.split(' ');
+            if (parts.length == 1) return int.parse(side);
+            final a = int.parse(parts.first), b = int.parse(parts.last);
+            return parts[1] == '+' ? a + b : a - b;
+          }
+
+          expect(
+            q.choices.where((v) {
+              final sides = q.prompt.replaceFirst('?', '$v').split(' = ');
+              return evaluate(sides.first) == evaluate(sides.last);
+            }),
+            [q.answer],
+          );
+          expect(
+            RegExp(r'\d+').allMatches(q.worked).every((m) => m[0]!.length == 2),
+            isTrue,
+          );
+        }
+      }
+    },
+  );
   test('Perfect race reaches first directly', () {
     for (var i = 0; i < 50; i++) {
       final game = Race(i)..begin();
@@ -42,15 +77,28 @@ void main() {
       }
       g.begin();
       g.answer(g.current.answer);
-      g.answer(timeout ? null : g.current.start);
+      g.answer(
+        timeout
+            ? null
+            : g.current.choices.firstWhere((v) => v != g.current.answer),
+      );
       expect(g.phase, Phase.finish);
       expect(g.position, 11);
       expect(g.timeouts, timeout ? 11 : 10);
     }
   });
   testWidgets('Race can pause and return without touching practice', (t) async {
-    await t.pumpWidget(const Thinkaroo());
+    await t.pumpWidget(
+      Thinkaroo(
+        initial: Progress()
+          ..sprintWins = 3
+          ..driver = 'Nova',
+      ),
+    );
     await t.tap(find.text('Race'));
+    await t.pumpAndSettle();
+    expect(find.text('Nova'), findsOneWidget);
+    await t.ensureVisible(find.text('Start race'));
     await t.pumpAndSettle();
     await t.tap(find.text('Start race'));
     await t.pumpAndSettle();

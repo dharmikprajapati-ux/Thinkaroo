@@ -19,3 +19,10 @@ Grade 1 math for Texas families, Katy ISD first. iPad then iPhone. Exclude Andro
 
 ## Offline demo
 See README.md for Parents and Math Rally. Keep timed competition optional and separate from learning evidence. Use fictional school records. Group verification at the end of feature work as requested by the owner.
+
+For audio changes, audition the music and the loop seam. Verify the bundled asset, mute, saved volume and read-aloud transitions. Distinguish source listening and mocked controls from device playback.
+
+## Fluency handoff
+Keep Star Sprint optional. Generate facts offline with lib/fluency.dart. Preserve the three-win Math Rally gate across timed and untimed quizzes and the local nickname in Parents. Keep speed rewards separate from school readiness. See docs/PROGRESS.md for verification.
+Math Rally uses two-digit arithmetic and trick questions. Keep it separate from the within-10 Star Sprint generator.
+Use ProgressRing for activity completion. Show latest quiz accuracy separately from lesson completion on topic cards.

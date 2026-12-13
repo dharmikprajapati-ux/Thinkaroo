@@ -23,6 +23,41 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  testWidgets('Choose an emoji, reload and restore Pip', (t) async {
+    await t.pumpWidget(Thinkaroo(store: db, initial: db.load()));
+    for (final (name, emoji) in [('Fox', '🦊'), ('Pip', '')]) {
+      await t.tap(find.byTooltip('Choose mascot'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(name));
+      await t.pumpAndSettle();
+      expect(db.load().mascot, emoji);
+      expect(find.text('🦊'), emoji.isEmpty ? findsNothing : findsOneWidget);
+    }
+  });
+
+  test('Wins combine across quizzes and survive repeated saves', () {
+    final p = db.load()
+      ..sprintWins = 1
+      ..stars = 17
+      ..driver = 'Sky';
+    p.chapter.history.add((first: 5, finalScore: 5));
+    expect(p.unlocked, isFalse);
+    final quiz = p.sessions[Mode.quiz]!;
+    for (final (i, a) in quiz.attempts.indexed) {
+      quiz.answer(i, a.story.answer);
+    }
+    quiz.submit();
+    db.save(p);
+    db.save(p);
+    db.close();
+    db = open();
+    final saved = db.load();
+    expect(saved.victories, 3);
+    expect(saved.unlocked, isTrue);
+    expect(saved.driver, 'Sky');
+    expect(saved.stars, 17);
+  });
+
   test('Restart retains both modes, including hint, draft and revisions', () {
     final p = db.load();
     p.sessions[Mode.practice]!.answer(0, 8);

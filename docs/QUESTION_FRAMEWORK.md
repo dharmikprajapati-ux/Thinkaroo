@@ -22,3 +22,6 @@ Use only allowlisted operations and validated data. Reject executable expression
 Use lib/questions.dart for reviewed wording and arithmetic constraints. Six draft templates share addition and subtraction rules. Each supports 40 ordered pairs within 10. Generate three stories per mode per round. Reuse a template for numerical fluency. Add a new one only when the language, representation or mathematical reasoning changes. A different number pair alone is insufficient evidence of transfer.
 
 Try again advances one mode. After 40 rounds label repeats as review. Store only actual session snapshots with family revision and option order. No prewritten bank or model calls. The templates remain pending educator review.
+
+## Star Sprint facts within 10
+Enumerate ordered operands from 0 through 10. Allow addition when the sum is at most 10 and subtraction when the first operand is at least the second. Compute the result, then hide one term. This yields 66 pairs per operation and 396 prompts across three blank positions. Draw without replacement within each operation using a seeded shuffle. Each five facts hide the first operand once, second once and result three times. Mixed sets draw five of each operation. Filter nearby values and visible terms for two distinct wrong choices within range. Never award points for an expired or wrong response.

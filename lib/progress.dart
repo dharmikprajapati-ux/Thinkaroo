@@ -3,8 +3,30 @@ import 'dart:convert';
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 
 import 'learning.dart';
+import 'chapter.dart';
+import 'fluency.dart';
 
 class Progress {
+  String mascot = '';
+  String driver = 'Pip';
+  int storyWins = 0, sprintWins = 0, stars = 0;
+  final bestFast = <Drill, int>{};
+  int get victories =>
+      storyWins +
+      sprintWins +
+      [chapter, addition].fold<int>(
+        0,
+        (sum, path) =>
+            sum +
+            path.history
+                .where((h) => winsQuiz(h.finalScore, path.length))
+                .length,
+      );
+  bool get unlocked => victories >= 3;
+  String get rallyStatus =>
+      unlocked ? 'Race unlocked' : '$victories of 3 wins • Race locked';
+  final chapter = ChapterProgress();
+  final addition = ChapterProgress(addition: true);
   Mode mode = Mode.practice;
   final sessions = {for (final m in Mode.values) m: Session(m)};
   final positions = {for (final m in Mode.values) m: 0};
@@ -13,6 +35,7 @@ class Progress {
   Session? queued;
   bool muted = false;
   bool music = false;
+  int musicLevel = 35;
   bool still = false;
 
   bool get canStart {
@@ -41,11 +64,20 @@ class Progress {
   }
 
   String encode() => jsonEncode({
+    'mascot': mascot,
+    'driver': driver,
+    'storyWins': storyWins,
+    'sprintWins': sprintWins,
+    'stars': stars,
+    'bestFast': {for (final e in bestFast.entries) e.key.name: e.value},
+    'chapter1v1': chapter.toJson(),
+    'additionV1': addition.toJson(),
     'mode': mode.name,
     'selection': selection,
     'removed': removed,
     'muted': muted,
     'music': music,
+    'musicLevel': musicLevel,
     'still': still,
     if (queued != null) 'queued': _snapshot(queued!),
     for (final m in Mode.values)
@@ -55,13 +87,25 @@ class Progress {
   static Progress decode(String data) {
     final map = jsonDecode(data);
     final p = Progress()
+      ..mascot = map['mascot'] ?? ''
+      ..driver = map['driver'] ?? 'Pip'
+      ..storyWins = map['storyWins'] ?? 0
+      ..sprintWins = map['sprintWins'] ?? 0
+      ..stars = map['stars'] ?? 0
       ..mode = Mode.values.byName(map['mode'])
       ..selection = map['selection']
       ..removed = map['removed']
       ..queued = map['queued'] == null ? null : _restore(map['queued'])
       ..muted = map['muted'] ?? false
       ..music = map['music'] ?? false
+      ..musicLevel = ((map['musicLevel'] as int?) ?? 35).clamp(1, 100)
       ..still = map['still'] ?? false;
+    for (final drill in Drill.values) {
+      final int? best = map['bestFast']?[drill.name];
+      if (best != null) p.bestFast[drill] = best;
+    }
+    if (map['additionV1'] != null) p.addition.restore(map['additionV1']);
+    if (map['chapter1v1'] != null) p.chapter.restore(map['chapter1v1']);
     for (final m in Mode.values) {
       final row = map[m.name];
       p.sessions[m] = _restore(row['session']);
@@ -240,7 +284,21 @@ class ProgressStore {
 
   Progress load() {
     final rows = _db.select('SELECT data FROM active WHERE id=1');
-    return rows.isEmpty ? Progress() : Progress.decode(rows.single['data']);
+    if (rows.isEmpty) return Progress();
+    final String data = rows.single['data'];
+    final progress = Progress.decode(data);
+    // Credit existing full quizzes once when upgrading older progress.
+    if (!data.contains('"storyWins"')) {
+      for (final row in _db.select('SELECT data FROM history')) {
+        final snapshot = jsonDecode(row['data']);
+        if (snapshot['mode'] != 'quiz' || snapshot['practiceDate'] != null) {
+          continue;
+        }
+        final prior = _restore(snapshot);
+        if (winsQuiz(prior.score, prior.attempts.length)) progress.storyWins++;
+      }
+    }
+    return progress;
   }
 
   void save(Progress progress) {
@@ -248,6 +306,14 @@ class ProgressStore {
     _db.execute('BEGIN IMMEDIATE');
     try {
       final previous = load();
+      final quiz = progress.sessions[Mode.quiz]!;
+      progress.storyWins =
+          previous.storyWins +
+          (quiz.submitted &&
+                  !previous.sessions[Mode.quiz]!.submitted &&
+                  winsQuiz(quiz.score, quiz.attempts.length)
+              ? 1
+              : 0);
       for (final m in Mode.values) {
         final next = progress.sessions[m]!;
         if (next.submitted && !previous.sessions[m]!.submitted) {

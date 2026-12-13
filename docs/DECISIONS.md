@@ -35,3 +35,6 @@ Adopted sqlite3 with system SQLite and path_provider for Application Support. Th
 ## Family demo and optional race • 2026-12-12
 
 Owner requested a timed car race with first place for 10/10 and a three-answer bonus route. Prototype defaults to 15 seconds per fact, one place gained per correct answer and one optional streak attempt. Keep practice untimed. Use native iOS speech, Keychain and print rendering for the offline demo. Keep one learner and one waiting assignment.
+
+## 2026-12-12 • Optional fluency rewards
+Use 15 seconds per fact and a second star for correct responses within five seconds. Bank stars after all ten questions. Three cumulative quiz scores of at least 80% unlock Math Rally until local progress is cleared. Count regular, chapter and Sprint quizzes. Exclude guided practice, delayed checks and races. Keep a device-only nickname with Pip as the default. Treat timing thresholds as prototype settings pending educator review.

@@ -1,5 +1,20 @@
 # Session handoff • 2026-12-12
 
+## Topic summary and progress rings
+Home cards open each chapter and show completed lessons, latest submitted score and current quiz response count. ProgressRing uses steps in lessons, completed attempts in practice, distinct answered questions in quizzes and elapsed turns in timed modes. Skips and revisits do not inflate counts. See lib/progress_ring.dart and test/chapter_test.dart. All 43 tests passed and Flutter analysis is clean.
+
+## Math Rally update
+Race only uses two-digit operands and answers. Five additions and five subtractions include two missing terms and two balance puzzles. Bonus uses three fresh two-digit questions. Star Sprint stays within 10. See lib/race.dart and test/race_test.dart.
+
+## Emoji mascots
+Tap the home mascot to select one of 19 emojis or restore Pip. Progress.mascot stores the choice locally, with an empty string for Pip. The emoji follows the learner into celebrations and the race driver label. All 42 tests passed and analysis is clean.
+
+## Star Sprint and Math Rally update
+
+Star Sprint generates ten facts per set offline. See lib/fluency.dart and lib/sprint_page.dart. Three quiz wins unlock Math Rally. Parents can set a driver nickname. Existing full quiz history counts. Sprint stores aggregate stars, wins and personal bests on device. Review individual answers before leaving results.
+
+41 tests passed, Flutter analysis clean, simulator debug build launched on iPhone and iPad. Home screens checked visually. Next, play through a full timed set and race on physical hardware and evaluate pacing with an educator before a pilot.
+
 Core prototype built. Read [decisions](DECISIONS.md), [plan](PLAN.md) and [roadmap](DEVELOPMENT_ROADMAP.md). Grade 1 math is confirmed. Prioritize school-topic fit and independent accuracy. Use fictional data only.
 
 ## Verified locally
@@ -66,3 +81,17 @@ Final verification after implementation: 30 tests passed, analyzer clean, iOS de
 ## Visual refresh • 2026-12-12
 
 Updated lesson navigation, illustrated counters, results, dashboard and race. See [screenshots](UI_UX_DESIGN.md#current-visual-system). All 30 tests passed after correcting the 320-point progress row and compact race layout. Analysis clean. Rebuilt and relaunched both simulators. Visually inspected tablet practice and phone quiz. Dashboard and race had automated coverage only.
+
+## Chapter 1 • Pond pals • 2026-12-12
+
+Added original Grade 1 lessons and a six-item chapter quiz in lib/chapter.dart and lib/chapter_page.dart. See [curriculum notes](CURRICULUM_STRATEGY.md) for sources and limitations. The active SQLite snapshot uses chapter1v1. Freeze that blueprint for prior submissions. Only lesson completion persists between visits to the model. The quiz resumes by item. The dashboard separates chapter scores from other evidence. No recording of speech.
+
+Analysis clean, 33 tests passed, debug build on both simulators, entry button visually checked. Chapter flow tested via widget tests. No educator approval or verification of school pacing. Suggested next step is a second chapter on counting strategies after content review.
+
+## Music refresh • 2026-12-12
+
+Still Pond replaces the short tone loop. Original 80-second instrumental at 72 BPM, mono 24 kHz PCM. Music stays opt-in with a saved 35% starting level, separate mute and a capped player gain. Narration owns playback until it finishes or is cancelled. Auditioned source and seam. Verified matching bundled bytes, 34 passing tests, clean analysis and simulator launches. Slider test mocks the platform channel. Hands-on iOS playback, volume and speech transition checks remain open.
+
+## Addition path • 2026-12-12
+
+Topic 1 • Addition covers nine lessons from the IXL 2.0 Texas mapping with a separate nine-item quiz and parent summary. Uses additionV1 alongside chapter1v1 in the active snapshot. All 37 tests passed, analyzer clean. Verified both entry buttons on the iPad and iPhone simulators. See [curriculum mapping](CURRICULUM_STRATEGY.md). Educator review pending. Topic 2 subtraction remains future work.

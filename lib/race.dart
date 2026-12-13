@@ -3,23 +3,81 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'questions.dart';
+import 'progress_ring.dart';
+
+import 'sprint_page.dart';
 
 enum Phase { start, race, offer, bonus, finish }
+
+enum RaceTask { result, missingStart, missingChange, balance }
+
+class RaceQuestion {
+  RaceQuestion(this.start, this.change, this.add, this.task, Random random) {
+    final nearby = [
+      for (final offset in [-10, 10, -1, 1, -2, 2])
+        if (answer + offset >= 10 && answer + offset <= 99) answer + offset,
+    ]..shuffle(random);
+    choices = List.unmodifiable([answer, ...nearby.take(2)]..shuffle(random));
+  }
+  final int start, change;
+  final bool add;
+  final RaceTask task;
+  late final List<int> choices;
+  int get result => add ? start + change : start - change;
+  String get sign => add ? '+' : '−';
+  // Shift one from the first term, then compensate on the other side.
+  int get answer => switch (task) {
+    RaceTask.result => result,
+    RaceTask.missingStart => start,
+    RaceTask.missingChange => change,
+    RaceTask.balance => add ? change + 1 : change - 1,
+  };
+  String get prompt => switch (task) {
+    RaceTask.result => '$start $sign $change = ?',
+    RaceTask.missingStart => '? $sign $change = $result',
+    RaceTask.missingChange => '$start $sign ? = $result',
+    RaceTask.balance => '$start $sign $change = ${start - 1} $sign ?',
+  };
+  String get worked => prompt.replaceFirst('?', answer.toString());
+}
 
 class Race {
   Race(int seed) {
     final random = Random(seed);
-    for (final addition in [false, true]) {
-      final family = practiceFamilies[addition ? 1 : 0];
-      final pairs = validPairs(addition)..shuffle(random);
-      for (final pair in pairs.take(addition ? 6 : 7)) {
-        items.add(family.make(pair, random.nextInt(100000)));
+    // Draw unique part-part-whole families, including inverse operations.
+    final pools = {true: <(int, int)>[], false: <(int, int)>[]};
+    for (int a = 11; a <= 49; a++) {
+      for (int b = a; a + b <= 99; b++) {
+        pools[a % 10 + b % 10 >= 10]!.add((a, b));
       }
     }
+    for (final pool in pools.values) {
+      pool.shuffle(random);
+    }
+    void draw(bool add, RaceTask task, bool regroup) {
+      final (x, y) = pools[regroup]!.removeLast();
+      final (a, b) = random.nextBool() ? (x, y) : (y, x);
+      items.add(RaceQuestion(add ? a : a + b, b, add, task, random));
+    }
+
+    final first = random.nextBool();
+    for (final add in [first, !first]) {
+      draw(add, RaceTask.result, false);
+      draw(add, RaceTask.result, false);
+    }
     items.shuffle(random);
+    draw(first, RaceTask.missingChange, false);
+    draw(!first, RaceTask.result, true);
+    draw(!first, RaceTask.missingStart, false);
+    draw(first, RaceTask.result, true);
+    draw(!first, RaceTask.balance, false);
+    draw(first, RaceTask.balance, false);
+    // Comeback round.
+    draw(!first, RaceTask.result, false);
+    draw(first, RaceTask.result, true);
+    draw(!first, RaceTask.missingChange, false);
   }
-  final items = <Story>[];
+  final items = <RaceQuestion>[];
   Phase phase = Phase.start;
   int score = 0, answered = 0, streak = 0, timeouts = 0;
   bool get playing => phase == Phase.race || phase == Phase.bonus;
@@ -30,7 +88,7 @@ class Race {
     return phase == Phase.bonus ? base + streak * (.95 - base) / 3 : base;
   }
 
-  Story get current => items[answered + streak];
+  RaceQuestion get current => items[answered + streak];
   void begin() {
     if (phase == Phase.start) {
       phase = Phase.race;
@@ -55,7 +113,13 @@ class Race {
 }
 
 class RacePage extends StatefulWidget {
-  const RacePage({super.key, required this.still});
+  const RacePage({
+    super.key,
+    required this.still,
+    required this.driver,
+    this.mascot = '',
+  });
+  final String driver, mascot;
   final bool still;
   @override
   State<RacePage> createState() => _RacePageState();
@@ -152,6 +216,13 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
         foregroundColor: Colors.white,
         title: const Text('Math Rally'),
         actions: [
+          if (g.phase != Phase.start)
+            ProgressRing(
+              bonus ? g.streak : g.answered,
+              bonus ? 3 : 10,
+              dark: true,
+              unit: bonus ? 'bonus boosts' : 'race turns finished',
+            ),
           if (g.playing && !paused)
             IconButton(
               onPressed: pause,
@@ -249,9 +320,9 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         ),
                       )
                     else if (g.phase == Phase.start) ...[
-                      heading('Ready to race?'),
+                      heading('Ready, ${widget.driver}?'),
                       const Text(
-                        '10 questions · 15 seconds each\nEvery correct answer passes one car.\nGet all 10 to win, or try a bonus streak.',
+                        'Two-digit + and − · 15 seconds each\nWatch for missing numbers and equal sides!\nEvery correct answer passes one car.\nGet all 10 to win, or try a bonus streak.',
                       ),
                       action('Start race', begin),
                       const Text(
@@ -275,6 +346,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         ),
                       ),
                     ] else if (g.phase == Phase.finish) ...[
+                      Cheer(
+                        still: still,
+                        mascot: widget.mascot,
+                        win: g.position == 1,
+                      ),
                       heading(
                         g.position == 1 ? 'First place!' : 'Finish line!',
                       ),
@@ -314,9 +390,18 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         backgroundColor: Colors.white24,
                       ),
                       Text('$seconds s'),
-                      heading(
-                        '${g.current.start} ${g.current.join ? "+" : "−"} ${g.current.change} = ?',
-                      ),
+                      if (g.current.task != RaceTask.result)
+                        Text(
+                          g.current.task == RaceTask.balance
+                              ? 'Trick turn • Make both sides equal'
+                              : 'Trick turn • Find the missing number',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xffffdb70),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      heading(g.current.prompt),
                       Wrap(
                         spacing: 10,
                         runSpacing: 10,
@@ -404,9 +489,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
     bool still,
     String label,
   ) => Semantics(
-    label: label,
+    label: label == 'Your car' ? '${widget.driver}, your car' : label,
     child: Container(
-      height: MediaQuery.sizeOf(context).height < 700
+      height: label == 'Your car'
+          ? 76
+          : MediaQuery.sizeOf(context).height < 700
           ? 39
           : MediaQuery.sizeOf(context).width > 650
           ? 78
@@ -453,7 +540,44 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
             duration: still ? Duration.zero : const Duration(milliseconds: 700),
             curve: Curves.easeOutCubic,
             alignment: Alignment(position * 2 - 1, 0),
-            child: CustomPaint(size: const Size(64, 36), painter: _Car(color)),
+            child: label == 'Your car'
+                ? SizedBox(
+                    width: 94,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xff61eed0),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              widget.mascot.isEmpty
+                                  ? widget.driver
+                                  : '${widget.mascot} ${widget.driver}',
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xff102844),
+                              ),
+                            ),
+                          ),
+                        ),
+                        CustomPaint(
+                          size: const Size(64, 36),
+                          painter: _Car(color),
+                        ),
+                      ],
+                    ),
+                  )
+                : CustomPaint(size: const Size(64, 36), painter: _Car(color)),
           ),
         ],
       ),
@@ -495,6 +619,17 @@ class _Car extends CustomPainter {
     for (final x in [15.0, 48.0]) {
       c.drawCircle(Offset(x, 28), 7, p..color = const Color(0xff091a30));
       c.drawCircle(Offset(x, 28), 3, p..color = Colors.white);
+    }
+    if (color == const Color(0xff61eed0)) {
+      for (final y in [12.0, 18.0, 24.0]) {
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(-13, y, y == 18 ? 13 : 9, 2),
+            const Radius.circular(2),
+          ),
+          p..color = const Color(0xffffcf60),
+        );
+      }
     }
     c.drawRRect(
       RRect.fromRectAndRadius(

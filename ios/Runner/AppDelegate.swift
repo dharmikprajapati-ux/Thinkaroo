@@ -25,7 +25,22 @@ import Security
   }
 
   private let voice = AVSpeechSynthesizer()
-  private var wantsMusic = false
+  private var musicLevel: Float = 0
+  private var narration: AVSpeechUtterance?
+
+  // Keep the music well below the voice, even at the top of the slider.
+  private func resumeMusic() -> Bool {
+    guard musicLevel > 0, narration == nil else { return true }
+    guard let player = music else { return false }
+    let starting = !player.isPlaying
+    if starting {
+      player.volume = 0
+      guard player.play() else { return false }
+    }
+    player.setVolume(musicLevel * 0.22, fadeDuration: starting ? 1.2 : 0.08)
+    return true
+  }
+
   private var musicURL: URL?
   private var music: AVAudioPlayer?
   private let pinQuery: [String: Any] = [
@@ -62,26 +77,32 @@ import Security
         reply(ok)
       }
     case "speak":
+      narration = nil
       voice.stopSpeaking(at: .immediate)
       voice.delegate = self
       if let text = call.arguments as? String, !text.isEmpty {
         let line = AVSpeechUtterance(string: text)
         line.voice = AVSpeechSynthesisVoice(language: "en-US")
         line.rate = 0.43
+        narration = line
         music?.pause()
         voice.speak(line)
+      } else {
+        _ = resumeMusic()
       }
       reply(nil)
     case "music":
-      wantsMusic = call.arguments as? Bool == true
-      if wantsMusic {
+      let level = (call.arguments as? NSNumber)?.floatValue ?? 0
+      musicLevel = min(100, max(0, level)) / 100
+      if musicLevel == 0 {
+        music?.pause()
+      } else {
         if music == nil, let url = musicURL {
           music = try? AVAudioPlayer(contentsOf: url)
           music?.numberOfLoops = -1
-          music?.volume = 0.24
         }
-        guard music?.play() == true else { reply(error); return }
-      } else { music?.pause() }
+        guard music != nil, resumeMusic() else { reply(error); return }
+      }
       reply(nil)
     case "print":
       guard let rows = call.arguments as? [String], rows.count == 12,
@@ -116,9 +137,14 @@ import Security
 
 extension AppDelegate: AVSpeechSynthesizerDelegate {
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-    if wantsMusic { music?.play() }
+    finishNarration(utterance)
   }
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-    if wantsMusic && !synthesizer.isSpeaking { music?.play() }
+    finishNarration(utterance)
+  }
+  private func finishNarration(_ utterance: AVSpeechUtterance) {
+    guard narration === utterance else { return }
+    narration = nil
+    _ = resumeMusic()
   }
 }

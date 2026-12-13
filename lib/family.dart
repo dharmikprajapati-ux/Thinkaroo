@@ -172,6 +172,45 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> editDriver() async {
+    var name = progress.driver;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Driver nickname'),
+        content: TextFormField(
+          initialValue: name,
+          maxLength: 10,
+          autofocus: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            helperText: 'Use a nickname, not a full name.',
+            helperMaxLines: 2,
+          ),
+          onChanged: (v) => name = v,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, name.trim()),
+            child: const Text('Save nickname'),
+          ),
+        ],
+      ),
+    );
+    if (value != null && mounted) {
+      update(() {
+        final next = db.load()..driver = value.isEmpty ? 'Pip' : value;
+        db.save(next);
+      });
+    }
+  }
+
   Future<bool> confirm(String title, String detail) async =>
       await showDialog<bool>(
         context: context,
@@ -458,6 +497,53 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                     for (final m in marks) schoolRow(m),
                   ],
                 ),
+                panel(
+                  'Math Rally',
+                  Icons.sports_score_rounded,
+                  const Color(0xff5946aa),
+                  [
+                    Text(
+                      '${progress.victories} quiz wins • ${progress.stars} sprint stars',
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Driver: ${progress.driver}'),
+                      subtitle: const Text('On this device only'),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: editDriver,
+                    ),
+                    const Text(
+                      'Three quizzes at 80% or higher unlock racing. Timed play stays separate from learning reports.',
+                    ),
+                  ],
+                ),
+                for (final path in [progress.addition, progress.chapter])
+                  panel(
+                    path.label,
+                    Icons.menu_book_rounded,
+                    const Color(0xff007568),
+                    [
+                      Text(
+                        '${path.completed.length} of ${path.lessons.length} lessons finished',
+                      ),
+                      if (path.history.isEmpty)
+                        const Text('No chapter quiz submitted yet.')
+                      else ...[
+                        Text(
+                          'Latest quiz • First try ${path.history.last.first}/${path.length} • Final ${path.history.last.finalScore}/${path.length}',
+                        ),
+                        if (path.submitted)
+                          for (final goal in path.review)
+                            Text('Revisit • ${goal.title}'),
+                      ],
+                      const SizedBox(height: 8),
+                      Text(
+                        path.addition
+                            ? 'Use 9 buttons. Show two ways to split them. Ask your child to write both addition sentences.'
+                            : 'At home, use 8 coins. Hide a few. Ask how many are hidden and how your child knows.',
+                      ),
+                    ],
+                  ),
                 panel(
                   'Practice and quizzes',
                   Icons.insights_rounded,
