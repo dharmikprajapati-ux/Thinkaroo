@@ -28,6 +28,17 @@ def render(name, base, partials, beat, air):
             motor += pulse * (.9 * math.sin(286 * t) + 1.3 * breath)
         if name == "rocket":
             motor += .12 * math.sin(464 * t + 3 * math.sin(t))
+        if name == "shark":
+            motor += .25 * math.sin(148*t + 12*math.sin(2*t)) + .5*breath*math.sin(t)**2
+        if name == "rescue":
+            motor += .16 * math.sin(355*t + 24*math.sin(2*t))
+        if name == "sundae":
+            note = (392, 494, 587, 494)[i*4 // COUNT]
+            motor += .34 * math.sin(note*t) * math.sin(t)**6
+        if name == "dragon":
+            motor += .48 * math.tanh(3*math.sin(82*t + 6*math.sin(t))) * math.sin(t)**2
+        if name == "saucer":
+            motor += .27 * math.sin(301*t + 8*math.sin(4*t))
         samples.append((motor + air * breath) * (.68 + .25 * pulse + .07 * math.sin(t)))
     rms = math.sqrt(sum(x*x for x in samples) / COUNT)
     scale = min(6500 / rms, 28500 / max(map(abs, samples)))
@@ -50,3 +61,8 @@ if __name__ == "__main__":
     render("stock", 79, [.42, .64, .4, .27, .32], 12, .51)
     render("ford", 72, [.49, .73, .39, .21], 8, .36)
     render("ram", 61, [.52, .75, .34, .45], 6, .57)
+    render("shark", 94, [.6, .52, .13], 5, 1.05)
+    render("rescue", 71, [.44, .57, .41], 7, .22)
+    render("sundae", 98, [.24, .39, .12], 4, .09)
+    render("dragon", 63, [.48, .38, .27], 9, .68)
+    render("saucer", 151, [.43, .21, .09], 3, .18)

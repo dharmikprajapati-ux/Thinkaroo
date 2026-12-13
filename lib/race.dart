@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'family.dart' show device, approveRaceTime;
 import 'garage.dart';
+import 'course.dart' show CardTask, taskFor, units;
+import 'lesson_visual.dart';
 import 'progress_ring.dart';
 
 import 'sprint_page.dart';
@@ -12,6 +14,8 @@ import 'rally_track.dart';
 
 part 'pit_stop.dart';
 part 'race_facts.dart';
+part 'race_chapters.dart';
+part 'garage_showroom.dart';
 
 enum Phase { start, race, offer, bonus, finish }
 
@@ -35,6 +39,23 @@ class RaceQuestion {
       [answer, ...distractors.take(3)]..shuffle(random),
     );
   }
+  RaceQuestion.options(int count)
+    : start = 0,
+      change = 0,
+      add = true,
+      task = RaceTask.result {
+    choices = List.generate(count, (i) => i);
+  }
+  int get budget => switch (this) {
+    ChapterTurn q => q.seconds,
+    SchoolFact q => q.kind.seconds,
+    _ => 4,
+  };
+  String get level => budget == 4
+      ? 'Easy'
+      : budget == 6
+      ? 'Medium'
+      : 'Hard';
   Iterable<int> get traps => const [];
   final int start, change;
   final bool add;
@@ -70,10 +91,15 @@ class Race {
     this.challenge = false,
     this.twenty = false,
     this.mixed = false,
+    this.chapters = const {},
     Set<String> previous = const {},
   }) : assert(!challenge || !twenty) {
     if (mixed) {
-      items.addAll(schoolRound(seed, previous));
+      items.addAll(
+        chapters.isEmpty
+            ? schoolRound(seed, previous)
+            : chapterRound(seed, chapters, previous),
+      );
       return;
     }
     if (twenty) {
@@ -161,8 +187,13 @@ class Race {
     draw(first, RaceTask.result, true);
     draw(!first, RaceTask.missingChange, false);
   }
+  final Set<int> chapters;
   final bool challenge, twenty, mixed;
-  String get recordKey => mixed ? 'generalV1' : circuit.name;
+  String get recordKey => chapters.isNotEmpty
+      ? 'course-${(chapters.toList()..sort()).join("-")}'
+      : mixed
+      ? 'generalV1'
+      : circuit.name;
   Circuit get circuit => challenge
       ? Circuit.city
       : twenty
@@ -175,7 +206,11 @@ class Race {
       return Race(
         seed,
         mixed: true,
-        previous: {...items.map((q) => q.worked), ...practiceFacts},
+        chapters: chapters,
+        previous: {
+          ...items.map((q) => q is ChapterTurn ? q.card.ask : q.worked),
+          ...practiceFacts,
+        },
       );
     }
     final next = Race(seed, challenge: challenge, twenty: twenty);
@@ -217,7 +252,34 @@ class Race {
   final quickTimes = <Duration>[];
   int get fastRun => quickTimes.length;
   int get passed => min(10, score + extraPasses);
-  bool rocketBurst = false;
+  bool rocketBurst = false, ultimate = false;
+  int charge = 0;
+  Power power = Vehicle.car.power;
+
+  void resetCharge() {
+    quickTimes.clear();
+    charge = 0;
+    ultimate = rocketBurst = false;
+  }
+
+  void chargePower(bool correct, Duration elapsed) {
+    ultimate = false;
+    if (!correct) {
+      resetCharge();
+      return;
+    }
+    if (!mixed || phase != Phase.race) return;
+    if (current.level != power.level) return;
+    if (elapsed > Duration(seconds: power.seconds)) {
+      charge = 0;
+      return;
+    }
+    if (++charge == power.count) {
+      ultimate = true;
+      charge = 0;
+    }
+  }
+
   int speed = 0, boost = 0, bonusMph = 0;
   String get cue => switch (boost - bonusMph) {
     10 => 'turbo',
@@ -240,12 +302,13 @@ class Race {
   }
 
   RaceQuestion get current => items[answered + streak];
-  void begin() {
+  void begin({Vehicle vehicle = Vehicle.car}) {
     if (phase == Phase.start) {
+      power = vehicle.power;
       speed = launchSpeed;
       phase = Phase.race;
     } else if (phase == Phase.offer) {
-      quickTimes.clear();
+      resetCharge();
       phase = Phase.bonus;
     }
   }
@@ -253,8 +316,8 @@ class Race {
   void answer(int? value, {required Duration elapsed}) {
     if (!playing) return;
     final correct = value == current.answer;
-    final budget = current is SchoolFact
-        ? (current as SchoolFact).kind.seconds
+    final budget = mixed || current is SchoolFact
+        ? current.budget
         : harder
         ? 6
         : 4;
@@ -263,10 +326,13 @@ class Race {
     } else {
       quickTimes.add(elapsed - Duration(seconds: budget));
     }
-    rocketBurst =
+    final triple =
         fastRun == 3 &&
         (!harder || quickTimes.reduce((a, b) => a + b) <= Duration.zero);
-    if (rocketBurst) {
+    chargePower(correct, elapsed);
+    // Simultaneous triggers pay the larger reward once.
+    rocketBurst = triple || ultimate;
+    if (triple) {
       quickTimes.clear();
     } else if (fastRun == 3) {
       quickTimes.removeAt(0);
@@ -318,8 +384,17 @@ class RacePage extends StatefulWidget {
 }
 
 class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
-  Race game = Race(DateTime.now().microsecondsSinceEpoch, mixed: true);
-  Color carColor = paints.first;
+  late Race game = courseRace();
+  Race courseRace() => Race(
+    DateTime.now().microsecondsSinceEpoch,
+    mixed: true,
+    chapters: garage.chapters,
+  );
+  Vehicle? startingCar;
+  Vehicle get driverVehicle =>
+      prize == null ? garage.selected : startingCar ?? garage.selected;
+  Kit get tuning => garage.kits[driverVehicle]!;
+  Color get carColor => paints[tuning.paint];
   RallyWorld? selectedWorld;
   int tourStart = 0;
   RallyWorld get world =>
@@ -398,71 +473,17 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
 
   Future<void> openGarage() async {
     final v = await showModalBottomSheet<Vehicle>(
+      useSafeArea: true,
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'My garage',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-              ),
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'Solve all 10 in ${10 * Garage.unlockSeconds} seconds of thinking time. Retries count. Bonus turns are just for fun.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const Text('Choose a paint color'),
-              Wrap(
-                children: [
-                  for (final (i, color) in paints.indexed)
-                    IconButton(
-                      tooltip: ['Mint car', 'Gold car', 'Lilac car'][i],
-                      onPressed: () {
-                        setState(() => carColor = color);
-                        Navigator.pop(ctx);
-                      },
-                      icon: Icon(
-                        carColor == color ? Icons.check_circle : Icons.circle,
-                        color: color,
-                        size: 30,
-                      ),
-                    ),
-                ],
-              ),
-              for (final vehicle in Vehicle.values)
-                ListTile(
-                  enabled: vehicle.index < garage.unlocked,
-                  leading: Text(
-                    vehicle.badge,
-                    style: const TextStyle(fontSize: 30),
-                  ),
-                  title: Text(vehicle.label),
-                  subtitle: Text(
-                    'Level ${vehicle.index + 1}${vehicle.index >= 4 ? " • General race" : ""}',
-                  ),
-                  trailing: Icon(
-                    vehicle.index >= garage.unlocked
-                        ? Icons.lock_outline
-                        : garage.selected == vehicle
-                        ? Icons.check_circle
-                        : Icons.chevron_right,
-                  ),
-                  onTap: () => Navigator.pop(ctx, vehicle),
-                ),
-            ],
-          ),
-        ),
-      ),
+      builder: (_) =>
+          GarageShowroom(garage: garage, muted: quiet, preview: sound),
     );
-    if (mounted && v != null) {
+    if (mounted && !quiet) sound('stop');
+    if (mounted) {
       setState(() {
-        garage.selected = v;
+        if (v != null) garage.selected = v;
         storeGarage();
       });
     }
@@ -476,10 +497,12 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
   }
 
   int get warmLeft => garage.warmLeft(DateTime.now());
-  void choose({bool warm = false}) {
+  void choose({bool warm = false, bool course = true}) {
     if (game.phase == Phase.finish) animateRace = false;
     setState(
-      () => game = Race(DateTime.now().microsecondsSinceEpoch, mixed: !warm),
+      () => game = !garage.allChapters || (course && !warm)
+          ? courseRace()
+          : Race(DateTime.now().microsecondsSinceEpoch, mixed: !warm),
     );
   }
 
@@ -487,7 +510,9 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
   Timer? slice;
   final elapsedSlice = Stopwatch();
   Duration reserved = Duration.zero;
-  bool get locked => slice == null && garage.remaining <= Duration.zero;
+  bool get noStarts => game.phase == Phase.start && garage.gamesLeft == 0;
+  bool get locked =>
+      noStarts || (slice == null && garage.remaining <= Duration.zero);
   Duration get available => garage.remaining + reserved - elapsedSlice.elapsed;
   void reserve() {
     if (slice != null || !game.playing || paused) return;
@@ -535,9 +560,14 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
   Future<void> extendTime() async {
     if (!await approveRaceTime(context) || !mounted) return;
     setState(() {
-      garage.remaining = Garage.raceAllowance;
+      final old = garage.remaining;
+      final starts = garage.starts;
+      garage.renew();
       storeGarage();
-      if (saveFailed) garage.remaining = Duration.zero;
+      if (saveFailed) {
+        garage.remaining = old;
+        garage.starts = starts;
+      }
     });
   }
 
@@ -554,11 +584,15 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
 
   (Vehicle, int)? engineState;
   bool get thrust => game.rocketBurst && feedback != null && !paused;
-  int get liveSpeed => game.speed + (thrust ? Race.rocketMph : 0);
+  int get surgeMph => game.ultimate
+      ? tuning.ultimate(driverVehicle)
+      : Race.rocketMph + tuning.thrust(driverVehicle);
+  int get roadSpeed => tuning.speed(driverVehicle, game.speed);
+  int get liveSpeed => roadSpeed + (thrust ? surgeMph : 0);
   static const cheers = [
     'Bravo! You’re a great racer!',
     'Great job! You’re flying!',
-    'Champion! Three quick answers!',
+    'Champion! Great thinking!',
     'Way to go, speed star!',
   ];
   Future<void> syncEngine({bool stop = false}) async {
@@ -568,13 +602,13 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
         (game.playing || thrust) &&
         !paused &&
         missed == null;
-    final next = drive ? (garage.selected, liveSpeed) : null;
+    final next = drive ? (driverVehicle, liveSpeed) : null;
     if (next == engineState) return;
     engineState = next;
     try {
       await device.invokeMethod<void>(
         'rallyEngine',
-        drive ? {'vehicle': garage.selected.name, 'speed': liveSpeed} : null,
+        drive ? {'vehicle': driverVehicle.name, 'speed': liveSpeed} : null,
       );
     } catch (_) {
       // A missing audio device must never block a turn.
@@ -647,25 +681,32 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
   void begin() {
     top();
     if (game.phase == Phase.start) {
+      if (locked) {
+        setState(() {});
+        return;
+      }
       if (!game.mixed) {
         if (!garage.startWarm(DateTime.now())) {
           choose();
           return;
         }
-        storeGarage();
-        if (saveFailed) {
-          garage.warmStarts--;
-          setState(() {});
-          return;
-        }
+      }
+      if (!garage.takeStart()) return;
+      storeGarage();
+      if (saveFailed) {
+        garage.starts--;
+        if (!game.mixed) garage.warmStarts--;
+        setState(() {});
+        return;
       }
       times.clear();
       previousBest = best;
       newBest = false;
+      startingCar = garage.selected;
       prize = null;
       solved = true;
     }
-    game.begin();
+    game.begin(vehicle: garage.selected);
     sound("start");
     setState(() {
       seconds = 15;
@@ -685,7 +726,7 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
         (!timed || watch.elapsed.inSeconds < 15)) {
       setState(() {
         retry = value;
-        game.quickTimes.clear();
+        game.resetCharge();
         game.speed = max(Race.coastSpeed, game.speed - 3);
         game.boost = game.bonusMph = 0;
         syncEngine();
@@ -706,6 +747,7 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
         }
       }
       final oldPlace = game.position;
+      final oldSpeed = roadSpeed;
       final first = retry;
       retry = null;
       game.answer(
@@ -727,17 +769,20 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
       } else if (game.boost > 0) {
         sound(game.cue);
       }
+      final gain = roadSpeed - oldSpeed;
       feedback = game.rocketBurst
-          ? '🚀 +${Race.rocketMph} mph • ${oldPlace - game.position == 2 ? "Double pass!" : "Rocket boost!"}\n${cheers[(garage.reputation - 1) % cheers.length]}\n⭐ Reputation +1 • ${garage.reputation}'
+          ? '🚀 ${game.ultimate ? game.power.name : "Rocket boost!"} +$surgeMph mph • 2s\n${oldPlace - game.position == 2 ? "Double pass! " : ""}${cheers[(garage.reputation - 1) % cheers.length]}\n⭐ Reputation +1 • ${garage.reputation}'
           : value == s.answer
           ? first != null
                 ? 'Nice retry!'
                 : game.boost == 4
                 ? 'You got it!'
-                : '${game.boostLabel}  +${game.boost} mph${game.bonusMph > 0 ? "\nIncludes +${game.bonusMph} for a harder fact" : ""}'
+                : gain == 0
+                ? 'Top speed!'
+                : '${game.boostLabel}  +$gain mph${game.bonusMph > 0 ? "\nGreat reasoning!" : ""}'
           : value == null
           ? 'Time’s up'
-          : 'You chose $value';
+          : 'You chose ${s is ChapterTurn ? s.card.options[value] : value}';
     });
     if (value != s.answer) {
       missed = s;
@@ -793,15 +838,19 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'You raced for 30 minutes. Ask a grown-up for more time or go back to learning.',
+                  Text(
+                    '${noStarts ? "All race starts used." : "Race time is up."} A grown-up can renew ${garage.games} starts and ${garage.minutes} minutes.',
                     textAlign: TextAlign.center,
                   ),
                   if (saveFailed) const Text('Could not save time. Try again.'),
                   const SizedBox(height: 18),
                   FilledButton(
                     onPressed: extendTime,
-                    child: const Text('Parent PIN • Add 30 minutes'),
+                    child: Text(
+                      noStarts
+                          ? 'Parent PIN • Renew races'
+                          : 'Parent PIN • Add ${garage.minutes} minutes',
+                    ),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -826,7 +875,7 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
             children: [
               const Text('Math Rally'),
               Text(
-                '${max(0, available.inSeconds) ~/ 60}:${(max(0, available.inSeconds) % 60).toString().padLeft(2, "0")} left',
+                '${max(0, available.inSeconds) ~/ 60}:${(max(0, available.inSeconds) % 60).toString().padLeft(2, "0")} left • ${garage.gamesLeft} starts left',
                 style: const TextStyle(fontSize: 14),
               ),
             ],
@@ -861,18 +910,31 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: Align(
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xff102844),
+                Color(0xff1b446c),
+                Color(0xff102844),
+                Color(0xff091931),
+              ],
+              stops: [0, .31, .65, 1],
+            ),
+          ),
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
             controller: scroll,
             padding: EdgeInsets.fromLTRB(
               16,
-              8 + max(0.0, (MediaQuery.sizeOf(context).height - 890) * .26),
+              6 + max(0.0, (MediaQuery.sizeOf(context).height - 890) * .18),
               16,
               18,
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 824),
               child: DefaultTextStyle(
                 style: const TextStyle(
                   color: Colors.white,
@@ -915,7 +977,7 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                               color: Color(0xffffda75),
                             ),
                             label: Text(
-                              'Lv ${garage.unlocked} • ${garage.selected.label}',
+                              'Lv ${garage.order.indexOf(driverVehicle) + 1} • ${driverVehicle.label}',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
@@ -1024,7 +1086,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         ),
                       ),
                     RallyTrack(
-                      vehicle: garage.selected,
+                      vehicle: driverVehicle,
+                      tires: tuning.tires,
+                      jets: tuning.jets,
+                      aero: tuning.aero,
+                      ultimate: thrust && g.ultimate,
                       speed: liveSpeed,
                       moving:
                           (g.playing || thrust) && !paused && missed == null,
@@ -1040,6 +1106,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                       rocketBurst: thrust,
                       still: still,
                     ),
+                    if (g.mixed &&
+                        (g.phase == Phase.start ||
+                            g.phase == Phase.race ||
+                            thrust))
+                      powerBar(),
                     const SizedBox(height: 12),
                     if (paused) ...[
                       const Text('Pit stop'),
@@ -1083,17 +1154,40 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'General • Facts, strategies and stories',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                      Text(
+                        g.chapters.isEmpty
+                            ? (g.mixed
+                                  ? 'General • Facts, strategies and stories'
+                                  : 'Warm-up')
+                            : 'Chapter race • ${garage.chapters.length == 1 ? units[garage.chapters.single - 1] : "${garage.chapters.length} chapters"}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      FilterChip(
-                        label: Text('0–10 warm-up • $warmLeft of 3 left today'),
-                        selected: !g.mixed,
-                        onSelected: warmLeft == 0
-                            ? null
-                            : (v) => choose(warm: v),
-                      ),
+                      if (garage.allChapters)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 6,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('Chapters'),
+                              selected: g.chapters.isNotEmpty,
+                              onSelected: (_) => choose(),
+                            ),
+                            ChoiceChip(
+                              label: const Text('General'),
+                              selected: g.mixed && g.chapters.isEmpty,
+                              onSelected: (_) => choose(course: false),
+                            ),
+                            FilterChip(
+                              label: Text(
+                                '0–10 warm-up • $warmLeft of 3 left today',
+                              ),
+                              selected: !g.mixed,
+                              onSelected: warmLeft == 0
+                                  ? null
+                                  : (v) => choose(warm: v),
+                            ),
+                          ],
+                        ),
                       const SizedBox(height: 6),
                       Wrap(
                         alignment: WrapAlignment.center,
@@ -1127,7 +1221,7 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                             ? 'Play General to unlock more vehicles.'
                             : garage.unlocked == Vehicle.values.length
                             ? 'All vehicles unlocked!'
-                            : 'Solve 10 • Average ${Garage.unlockSeconds}s or less to unlock ${Vehicle.values[garage.unlocked].label}',
+                            : 'Solve 10 • Average ${Garage.unlockSeconds}s or less to unlock ${garage.order[garage.unlocked].label}',
                         style: TextStyle(
                           fontSize: 15,
                           color: Color(0xffffda82),
@@ -1179,7 +1273,9 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                       if (g.timeouts > 0)
                         Text('Time ran out on ${g.timeouts}.'),
                       Text(
-                        'Addition ${g.split(true)}   •   Subtraction ${g.split(false)}',
+                        g.chapters.isNotEmpty
+                            ? 'Chapter questions • ${g.score}/10 first try'
+                            : 'Addition ${g.split(true)}   •   Subtraction ${g.split(false)}',
                         style: const TextStyle(
                           color: Color(0xff61eed0),
                           fontWeight: FontWeight.bold,
@@ -1243,9 +1339,17 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         ),
                         Text('$seconds s'),
                       ],
-                      if (g.current case SchoolFact q)
+                      if (g.current case ChapterTurn q)
                         Text(
-                          '${q.kind.level} • ${q.kind.label} • ${q.kind.seconds}s',
+                          'Ch. ${q.card.model.unit} • ${q.level} • ${q.card.topic}',
+                          style: const TextStyle(
+                            color: Color(0xffffda75),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        )
+                      else if (g.current case SchoolFact q)
+                        Text(
+                          '${q.kind.level} • ${q.kind.label}',
                           style: const TextStyle(
                             color: Color(0xffffda75),
                             fontWeight: FontWeight.bold,
@@ -1279,9 +1383,76 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
     );
   }
 
+  Widget powerBar() {
+    final power = driverVehicle.power;
+    final fired = thrust && game.ultimate;
+    final target =
+        game.phase == Phase.race &&
+        feedback == null &&
+        retry == null &&
+        watch.elapsed <= Duration(seconds: power.seconds) &&
+        game.current.level == power.level;
+    final count = fired ? power.count : game.charge;
+    final accent = fired ? const Color(0xffffdc65) : const Color(0xff65ffe1);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      margin: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: target || fired ? .16 : .05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: target || fired ? .9 : .2),
+        ),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 9,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int i = 0; i < power.count; i++)
+                Icon(
+                  i < count ? Icons.bolt : Icons.bolt_outlined,
+                  color: i < count ? const Color(0xffffdc65) : Colors.white54,
+                  size: 20,
+                ),
+              Text(
+                ' $count/${power.count}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          Text(
+            fired
+                ? 'ULTIMATE!  +$surgeMph mph'
+                : target
+                ? '${power.name} • ${power.seconds}s this turn'
+                : '${power.name} • ${power.goal}',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: accent, fontWeight: FontWeight.w900),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget meter(IconData icon, String label, Color accent) => Container(
     decoration: BoxDecoration(
-      color: const Color(0xff1d3a56),
+      gradient: const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xff274e75), Color(0xff122a48)],
+      ),
+      border: Border.all(color: accent.withValues(alpha: .44), width: 1.4),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x55051122),
+          blurRadius: 6,
+          offset: Offset(0, 4),
+        ),
+      ],
       borderRadius: BorderRadius.circular(18),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1299,12 +1470,15 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
       ],
     ),
   );
+  bool get roomy =>
+      MediaQuery.sizeOf(context).shortestSide >= 700 &&
+      MediaQuery.sizeOf(context).height >= 950;
   Widget heading(String text) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 14),
     child: Text(
       text,
       style: TextStyle(
-        fontSize: game.playing ? 42 : 30,
+        fontSize: game.playing ? (roomy ? 56 : 42) : 30,
         fontWeight: FontWeight.w900,
       ),
     ),
@@ -1364,7 +1538,10 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(height: 8),
-        if (!game.challenge && q.task == RaceTask.result) _Frames(q, still),
+        if (q is ChapterTurn)
+          Text(q.prompt)
+        else if (!game.challenge && q.task == RaceTask.result)
+          _Frames(q, still),
         const SizedBox(height: 8),
         Text(_explain(q)),
         if (repair == null)
@@ -1372,7 +1549,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
             'Try a similar one',
             () => setState(() {
               repair = _related(game, q, exclude: game.practiceFacts);
-              game.practiceFacts.add(repair!.worked);
+              game.practiceFacts.add(
+                repair is ChapterTurn
+                    ? (repair as ChapterTurn).card.ask
+                    : repair!.worked,
+              );
             }),
           ),
       ],
@@ -1389,7 +1570,63 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
 
   Widget answerPanel(RaceQuestion q, ValueChanged<int> onPick) => Column(
     children: [
-      if (q is SchoolFact && q.kind == FactKind.story)
+      if (q is ChapterTurn) ...[
+        if (q.card.model.unit >= 6 && q.card.model.unit <= 12)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: roomy ? 360 : 248,
+              child: LessonVisual(q.card, still: true),
+            ),
+          ),
+        Text(
+          q.prompt,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, box) {
+            final short = q.card.options.every((o) => o.length <= 6);
+            return Wrap(
+              spacing: 6,
+              children: [
+                for (final (i, label) in q.card.options.indexed)
+                  SizedBox(
+                    width: short
+                        ? (box.maxWidth - 6 * (q.card.options.length - 1)) /
+                              q.card.options.length
+                        : box.maxWidth,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.all(6),
+                          minimumSize: const Size(0, 52),
+                          backgroundColor: const [
+                            Color(0xffa2f5e6),
+                            Color(0xffffda75),
+                            Color(0xffc5bbff),
+                            Color(0xffa7dbff),
+                          ][i % 4],
+                          foregroundColor: const Color(0xff102844),
+                        ),
+                        onPressed: retry == i ? null : () => onPick(i),
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ] else if (q is SchoolFact && q.kind == FactKind.story)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(
@@ -1399,44 +1636,73 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
         )
       else
         FittedBox(fit: BoxFit.scaleDown, child: heading(q.prompt)),
-      Row(
-        children: [
-          for (final (i, n) in q.choices.indexed)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    elevation: 4,
-                    shadowColor: Colors.black,
-                    minimumSize: const Size(0, 68),
-                    padding: const EdgeInsets.all(8),
-                    foregroundColor: const Color(0xff102844),
-                    backgroundColor: const [
-                      Color(0xffa2f5e6),
-                      Color(0xffffda75),
-                      Color(0xffc5bbff),
-                      Color(0xffa7dbff),
-                    ][i],
-                  ),
-                  onPressed: retry == n ? null : () => onPick(n),
-                  child: Text(
-                    '$n',
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
+      if (q is! ChapterTurn)
+        Row(
+          children: [
+            for (final (i, n) in q.choices.indexed)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      elevation: 6,
+                      shadowColor: const Color(0xff010615),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      backgroundBuilder: (context, states, child) {
+                        if (states.contains(WidgetState.disabled)) {
+                          return child ?? const SizedBox.shrink();
+                        }
+                        final pressed = states.contains(WidgetState.pressed);
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: const [0, .08, .5, .89, .91, 1],
+                              colors: [
+                                Colors.white70,
+                                Colors.white30,
+                                Colors.transparent,
+                                Colors.transparent,
+                                pressed ? Colors.transparent : Colors.black26,
+                                Colors.black26,
+                              ],
+                            ),
+                          ),
+                          child: child,
+                        );
+                      },
+                      minimumSize: Size(0, roomy ? 88 : 68),
+                      padding: const EdgeInsets.all(8),
+                      foregroundColor: const Color(0xff102844),
+                      backgroundColor: const [
+                        Color(0xffa2f5e6),
+                        Color(0xffffda75),
+                        Color(0xffc5bbff),
+                        Color(0xffa7dbff),
+                      ][i],
+                    ),
+                    onPressed: retry == n ? null : () => onPick(n),
+                    child: Text(
+                      '$n',
+                      style: TextStyle(
+                        fontSize: roomy ? 34 : 26,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
+          ],
+        ),
     ],
   );
 }
 
-// Allow for launch speed plus nine passes and three bonus boosts.
+// The scale includes tuned top speed and the largest ultimate.
 class Speedometer extends StatelessWidget {
   const Speedometer({super.key, required this.speed, required this.still});
   final int speed;
@@ -1454,7 +1720,7 @@ class Speedometer extends StatelessWidget {
         width: 132,
         height: 92,
         child: CustomPaint(
-          painter: _Dial(value / (Race.launchSpeed + 12 * 15 + Race.rocketMph)),
+          painter: _Dial(value / 300),
           child: Align(
             alignment: Alignment.bottomCenter,
             child: MediaQuery.withNoTextScaling(
@@ -1481,6 +1747,33 @@ class _Dial extends CustomPainter {
   void paint(Canvas c, Size size) {
     final center = Offset(size.width / 2, 61);
     const radius = 51.0;
+    final arc = Rect.fromCircle(center: center, radius: 59);
+    c.drawArc(
+      arc,
+      pi,
+      pi,
+      true,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [
+            Color(0xff224568),
+            Color(0xff09162d),
+            Color(0xff26567d),
+            Color(0xff08162d),
+          ],
+          stops: [0, .9, .94, 1],
+        ).createShader(arc),
+    );
+    c.drawArc(
+      arc,
+      pi,
+      pi,
+      false,
+      Paint()
+        ..color = const Color(0xff70abc8)
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke,
+    );
     final bounds = Rect.fromCircle(center: center, radius: radius);
     final paint = Paint()
       ..style = PaintingStyle.stroke

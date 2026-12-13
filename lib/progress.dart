@@ -8,9 +8,11 @@ import 'course.dart';
 import 'subtraction.dart';
 import 'garden.dart';
 import 'garage.dart';
+import 'quiz_coach.dart';
 import 'fluency.dart';
 
 class Progress {
+  final plans = <QuizPlan>[];
   final garage = Garage();
   final garden = Garden();
   final subtraction = SubtractionRound();
@@ -100,13 +102,18 @@ class Progress {
   }
 
   String encode() => jsonEncode({
+    'coachV1': [for (final p in plans) p.encode()],
     'lessonDraft': lessonDraft,
     'skillSets': [for (final s in assignments) s.encode()],
     'garageV1': garage.encode(),
+    'rallyKits': {
+      for (final e in garage.kits.entries) e.key.name: e.value.encode(),
+    },
     'raceBestsV1': garage.bestTimes,
     'rallyRep': garage.reputation,
     'warmDay': garage.warmDay,
     'warmStarts': garage.warmStarts,
+    'rallyLimits': garage.limits,
     'rallyRemainingMs': garage.remaining.inMilliseconds,
     'gardenV1': garden.encode(),
     if (subtraction.started) 'subtractionV1': subtraction.encode(),
@@ -160,14 +167,29 @@ class Progress {
         }
       }
     }
+    if (map['coachV1'] case final List plans) {
+      for (final plan in plans) {
+        p.plans.add(QuizPlan.read(plan));
+      }
+    }
+    p.garage.readLimits(map['rallyLimits']);
     if (map['rallyRemainingMs'] case final int ms) {
       p.garage.remaining = Duration(
-        milliseconds: ms.clamp(0, Garage.raceAllowance.inMilliseconds),
+        milliseconds: ms.clamp(
+          0,
+          Duration(minutes: p.garage.minutes).inMilliseconds,
+        ),
       );
     }
     p.garage.warmDay = map['warmDay'] ?? 0;
     p.garage.warmStarts = map['warmStarts'] ?? 0;
     p.garage.reputation = map['rallyRep'] ?? 0;
+    final kits = map['rallyKits'];
+    if (kits is Map) {
+      for (final e in p.garage.kits.entries) {
+        e.value.restore(kits[e.key.name]);
+      }
+    }
     if (map['garageV1'] is List) p.garage.restore(map['garageV1']);
     if (map['gardenV1'] != null) p.garden.restore(map['gardenV1']);
     if (map['subtractionV1'] != null) {

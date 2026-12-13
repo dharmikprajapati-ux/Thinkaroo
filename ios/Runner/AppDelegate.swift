@@ -19,7 +19,7 @@ import Security
     let musicURL = Bundle.main.url(forResource: asset, withExtension: nil)
       ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/quiet.wav")
     var rallyURLs: [String: URL] = [:]
-    for cue in ["start", "boost", "quick", "turbo", "win", "car", "suv", "sport", "tank", "rocket", "buggy", "monster", "bee", "comet", "stock", "ford", "ram"] {
+    for cue in ["start", "boost", "quick", "turbo", "win", "car", "suv", "sport", "tank", "rocket", "buggy", "monster", "bee", "comet", "stock", "ford", "ram", "shark", "rescue", "sundae", "dragon", "saucer"] {
       let path = registrar.lookupKey(forAsset: "assets/rally/\(cue).wav")
       rallyURLs[cue] = Bundle.main.url(forResource: path, withExtension: nil)
         ?? Bundle.main.privateFrameworksURL?.appendingPathComponent("App.framework/flutter_assets/assets/rally/\(cue).wav")
@@ -199,7 +199,7 @@ private final class AudioPlayback: NSObject, AVSpeechSynthesizerDelegate {
       rallyPlayer = nil
       if let cue = arguments as? String, let url = rallyURLs[cue], narration == nil {
         rallyPlayer = try? AVAudioPlayer(contentsOf: url)
-        rallyPlayer?.volume = 0.48
+        rallyPlayer?.volume = ["start", "boost", "quick", "turbo", "win"].contains(cue) ? 0.48 : 0.18
         rallyPlayer?.play()
       }
     case "music":

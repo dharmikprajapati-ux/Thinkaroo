@@ -1,5 +1,8 @@
 # Thinkaroo handoff
 
+## Quiz Coach
+Parents assign one active plan. Today opens CoachPage. Keep coachV1 draws stable and separate from FocusSet, quiz wins, game rewards and school comparisons. Only an unassisted perfect baseline skips guided practice. See test/coach_test.dart.
+
 ## Learning journey
 [The UX walkthrough](docs/UX_WALKTHROUGH.md) describes the pre-redesign baseline. See docs/PROGRESS.md for shipped local changes. Preserve Today, Chapters and Play. Keep unsubmitted chapter choices neutral and resumable. Only submission creates a ChapterReport. Keep the same FocusSet draws for Parents, the learner and the delayed check. Never merge coached practice or game results with school evidence. See test/journey_test.dart.
 
@@ -42,5 +45,7 @@ For audio changes, audition the music and the loop seam. Verify the bundled asse
 
 ## Fluency handoff
 Keep Star Sprint optional. Generate facts offline with lib/fluency.dart. Preserve the three-win Math Rally gate across timed and untimed quizzes and the local nickname in Parents. Keep speed rewards separate from school readiness. See docs/PROGRESS.md for verification.
-Math Rally defaults to untimed facts within 10. Preserve the middle track through 20, untimed pit stops and separate practice counts. Neon City uses trick turns through 20. Keep the timer optional. Speed affects the garage, gauge, movement and sound. First answers determine rank. Keep garageV1 on the existing learner profile and out of school evidence.
+Math Rally defaults to Chapters with the countdown off. Respect the local parent chapter set for every turn, rematch, bonus and repair. General and warm-ups require all chapters enabled. Charge each start before play and renew limits only through the parent gate. Preserve the optional 0–10 warm-up, its three daily starts and four-vehicle cap, untimed pit stops and the parent time limit. Keep scenery independent of math difficulty. First answers determine rank. Keep garageV1 on the existing learner profile and out of school evidence.
+The garage and track share vehicle art in lib/rally_track.dart, lib/rally_finish.dart and lib/garage_art.dart. Keep vehicle order stable and check both views when changing art. Preserve mute and reduced motion.
+Keep Power goals in lib/garage.dart reachable within both chapter races and the ten General questions in lib/race_facts.dart. Kit changes speed and boost strength. Only first-try math earns a pass. Preserve saved three-field kits when changing accessories.
 Use ProgressRing for activity completion. Show latest quiz accuracy separately from lesson completion on topic cards.

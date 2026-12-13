@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'progress.dart';
 import 'race.dart';
+import 'coach_page.dart';
 import 'sprint_page.dart';
 import 'subtraction_page.dart';
 import 'fluency.dart';
@@ -141,6 +142,8 @@ class _LessonState extends State<Lesson> {
           widget.store?.recent().map((r) => r.session).toList() ?? [session];
       suggested = recommend(recent);
       final waits = [
+        if (progress.plans.lastOrNull?.due case final DateTime d)
+          d.difference(widget.store?.now() ?? DateTime.now()),
         if (check != null) check!.due.difference(widget.store!.now()),
         for (final f in progress.sets)
           if (f.completed != null && f.checked == null)
@@ -544,6 +547,45 @@ class _LessonState extends State<Lesson> {
     setState(() {});
   }
 
+  Widget coachTile() {
+    final db = widget.store!;
+    final plan = progress.plans.last;
+    final waiting = plan.waiting(db.now());
+    return Card(
+      color: const Color(0xffffedb7),
+      margin: const EdgeInsets.only(bottom: 14),
+      child: ListTile(
+        leading: const Icon(Icons.school_rounded, color: Color(0xff164561)),
+        title: Text(
+          'Quiz Coach • ${plan.skill.title}',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          waiting
+              ? 'Next check • ${coachDate(context, plan.due!)} at ${TimeOfDay.fromDateTime(plan.due!).format(context)}'
+              : plan.due != null
+              ? 'Try four new questions'
+              : plan.guided
+              ? 'Practice together'
+              : 'Try four on your own',
+        ),
+        trailing: Icon(waiting ? Icons.schedule : Icons.arrow_forward),
+        onTap: waiting
+            ? null
+            : () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => CoachPage(db)),
+                );
+                if (mounted) {
+                  progress = db.load();
+                  setState(refreshCheck);
+                }
+              },
+      ),
+    );
+  }
+
   Future<void> library([
     int? unit,
     int? lesson,
@@ -886,6 +928,10 @@ class _LessonState extends State<Lesson> {
                         ),
                       ),
                     ] else ...[
+                      if (widget.store != null &&
+                          p.plans.isNotEmpty &&
+                          !p.plans.last.done)
+                        coachTile(),
                       Container(
                         padding: EdgeInsets.all(small ? 18 : 28),
                         decoration: BoxDecoration(

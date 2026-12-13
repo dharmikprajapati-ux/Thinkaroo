@@ -1,19 +1,108 @@
 enum Vehicle {
-  car('Car', '🏎️'),
-  suv('SUV', '🚙'),
-  sport('Sports Car', '🏁'),
-  tank('Tank', '🛡️'),
-  rocket('Rocket', '🚀'),
-  buggy('Dune Buggy', '🏜️'),
-  monster('Monster Truck', '🛞'),
-  bee('Bumble Bug', '🐝'),
-  comet('Comet Racer', '☄️'),
-  stock('Oval Thunder #8', '🏎️'),
-  ford('Ford F-150', '🛻'),
-  ram('Dodge Ram', '🛻');
+  car('Car', '🏎️', Power.sprint),
+  suv('SUV', '🚙', Power.trail),
+  sport('Sports Car', '🏁', Power.flash),
+  tank('Tank', '🛡️', Power.steel),
+  rocket('Rocket', '🚀', Power.orbit),
+  buggy('Dune Buggy', '🏜️', Power.drift),
+  monster('Monster Truck', '🛞', Power.stomp),
+  bee('Bumble Bug', '🐝', Power.buzz),
+  comet('Comet Racer', '☄️', Power.meteor),
+  stock('Oval Thunder #8', '🏎️', Power.oval),
+  ford('Ford F-150', '🛻', Power.torque),
+  ram('Dodge Ram', '🛻', Power.stampede),
+  shark('Reef Racer', '🦈', Power.wave),
+  rescue('Firefly Rescue', '🚒', Power.blaze),
+  sundae('Sundae Express', '🍦', Power.swirl),
+  dragon('Ember Dash', '🐉', Power.fire),
+  saucer('Moon Skipper', '🛸', Power.warp);
 
-  const Vehicle(this.label, this.badge);
+  const Vehicle(this.label, this.badge, this.power);
+  final Power power;
   final String label, badge;
+
+  // Keep enum indices stable for older profiles.
+  static const ladder = [
+    car,
+    suv,
+    tank,
+    sundae,
+    buggy,
+    bee,
+    rescue,
+    ford,
+    ram,
+    monster,
+    sport,
+    stock,
+    shark,
+    comet,
+    dragon,
+    saucer,
+    rocket,
+  ];
+  int get limit => 110 + 5 * ladder.indexOf(this);
+  int drive(int base, {int adjustment = 0}) {
+    final range = limit + adjustment - 10;
+    return base <= 10
+        ? base
+        : 10 + ((base - 10) * range / 100).round().clamp(0, range);
+  }
+
+  bool get wheels => this != tank && this != saucer && this != rocket;
+}
+
+// Timings apply independently to each matching first try in a General race.
+enum Power {
+  sprint('Quick Spark', 'Easy', 2, 3, 54),
+  trail('Trail Blaze', 'Medium', 2, 6, 58),
+  flash('Redline', 'Hard', 1, 6, 60),
+  steel('Steel Surge', 'Hard', 1, 7, 52),
+  orbit('Star Launch', 'Hard', 1, 5, 75),
+  drift('Sand Storm', 'Medium', 1, 5, 55),
+  stomp('Mega Stomp', 'Medium', 2, 5, 68),
+  buzz('Buzz Rush', 'Easy', 3, 4, 62),
+  meteor('Meteor Dash', 'Hard', 2, 6, 72),
+  oval('Victory Lap', 'Easy', 3, 3, 70),
+  torque('Power Pull', 'Medium', 1, 6, 50),
+  stampede('Stampede', 'Hard', 2, 7, 66),
+  wave('Tidal Wave', 'Medium', 1, 4, 61),
+  blaze('Rescue Rush', 'Easy', 1, 3, 48),
+  swirl('Sugar Swirl', 'Easy', 2, 4, 50),
+  fire('Dragon Fire', 'Medium', 3, 6, 73),
+  warp('Warp Drive', 'Hard', 3, 7, 74);
+
+  const Power(this.name, this.level, this.count, this.seconds, this.mph);
+  final String name, level;
+  final int count, seconds, mph;
+  String get goal => '$count $level • $seconds s${count == 1 ? "" : " each"}';
+}
+
+class Kit {
+  int paint = 0, tires = 0, jets = 0, aero = 0;
+
+  // Arcade trade-off: lower drag on the straight or more grip during a burst.
+  int drag(Vehicle v) =>
+      (v.wheels ? const [0, 7, -3, -6][tires] + const [0, 6, -4][aero] : 0) -
+      jets * 2;
+  int thrust(Vehicle v) =>
+      (v.wheels ? const [0, -4, 6, 10][tires] + const [0, -3, 8][aero] : 0) +
+      jets * 5;
+  int speed(Vehicle v, int base) => v.drive(base, adjustment: drag(v));
+  int ultimate(Vehicle v) => v.power.mph + thrust(v);
+
+  List<int> encode() => [paint, tires, jets, aero];
+  void restore(Object? data) {
+    if (data is! List ||
+        (data.length != 3 && data.length != 4) ||
+        data.any((n) => n is! int || n < 0)) {
+      return;
+    }
+    if (data[0] < 6) paint = data[0];
+    if (data[1] < 4) tires = data[1];
+    if (data[2] < 4) jets = data[2];
+    if (data.length == 4 && data[3] < 3) aero = data[3];
+  }
 }
 
 class Garage {
@@ -33,6 +122,41 @@ class Garage {
       10000;
   static const raceAllowance = Duration(minutes: 30);
   Duration remaining = raceAllowance;
+  int minutes = 30, games = 5, starts = 0;
+  Set<int> chapters = {for (int i = 1; i <= 13; i++) i};
+  bool get allChapters => chapters.length == 13;
+  int get gamesLeft => games - starts;
+  bool takeStart() {
+    if (gamesLeft <= 0 || remaining <= Duration.zero) return false;
+    starts++;
+    return true;
+  }
+
+  void renew() {
+    remaining = Duration(minutes: minutes);
+    starts = 0;
+  }
+
+  Map<String, Object> get limits => {
+    'minutes': minutes,
+    'games': games,
+    'starts': starts,
+    'chapters': chapters.toList(),
+  };
+  void readLimits(Object? value) {
+    if (value is! Map) return;
+    if (value['minutes'] case final int m) minutes = m.clamp(1, 120);
+    if (value['games'] case final int n) games = n.clamp(1, 50);
+    if (value['starts'] case final int n) starts = n.clamp(0, games);
+    if (value['chapters'] case final List ids) {
+      final valid = ids
+          .whereType<int>()
+          .where((i) => i >= 1 && i <= 13)
+          .toSet();
+      if (valid.isNotEmpty) chapters = valid;
+    }
+  }
+
   int warmDay = 0, warmStarts = 0;
   int day(DateTime now) => now.year * 10000 + now.month * 100 + now.day;
   int warmLeft(DateTime now) =>
@@ -49,6 +173,10 @@ class Garage {
 
   int reputation = 0;
   int unlocked = 1;
+  int legacy = 0;
+  List<Vehicle> order = Vehicle.ladder;
+  final kits = {for (final v in Vehicle.values) v: Kit()};
+  Kit get kit => kits[selected]!;
   Vehicle selected = Vehicle.car;
   Vehicle? promote(List<Duration> times, {bool warm = false}) {
     if (warm && unlocked >= 4) return null;
@@ -58,12 +186,12 @@ class Garage {
             const Duration(seconds: 10 * unlockSeconds)) {
       return null;
     }
-    return selected = Vehicle.values[unlocked++];
+    return selected = order[unlocked++];
   }
 
-  List<int> encode() => [unlocked, selected.index];
+  List<int> encode() => [unlocked, order.indexOf(selected), legacy];
   void restore(List data) {
-    if (data.length != 2 ||
+    if ((data.length != 2 && data.length != 3) ||
         data[0] is! int ||
         data[1] is! int ||
         data[0] < 1 ||
@@ -73,6 +201,13 @@ class Garage {
       return;
     }
     unlocked = data[0];
-    selected = Vehicle.values[data[1]];
+    legacy = data.length == 2
+        ? unlocked
+        : data[2] is int
+        ? (data[2] as int).clamp(0, unlocked)
+        : 0;
+    final earned = Vehicle.values.take(legacy);
+    order = [...earned, ...Vehicle.ladder.where((v) => !earned.contains(v))];
+    selected = order[data[1]];
   }
 }

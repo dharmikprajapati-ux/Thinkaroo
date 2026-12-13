@@ -9,6 +9,212 @@ import 'package:thinkaroo/main.dart';
 
 void main() {
   test(
+    'All 13 single chapter races keep choices, bonuses and rematches in scope',
+    () {
+      for (int u = 1; u <= 13; u++) {
+        final g = Race(u, mixed: true, chapters: {u})..begin();
+        for (final race in [g, g.rematch(u + 13)]) {
+          final turns = race.items.cast<ChapterTurn>();
+          expect(turns.length, 13);
+          expect(turns.map((q) => q.card.model.goal).toSet().length, 5);
+          for (final q in turns) {
+            expect(q.card.model.unit, u);
+            expect(q.card.options[q.answer], q.card.key);
+          }
+        }
+        for (int i = 0; i < 10; i++) {
+          g.answer(g.current.answer, elapsed: const Duration(seconds: 2));
+        }
+        expect(g.score, 10);
+      }
+    },
+  );
+  testWidgets(
+    'Last start plays, persists, then blocks reentry until PIN approval',
+    (t) async {
+      final db = ProgressStore(':memory:');
+      addTearDown(db.close);
+      final p = db.load();
+      p.garage
+        ..games = 1
+        ..minutes = 45
+        ..chapters = {11}
+        ..renew();
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(device, (call) async {
+        if (call.method == 'hasPin') return true;
+        if (call.method == 'unlock') return call.arguments == '123456';
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(device, null));
+      await t.pumpWidget(
+        MaterialApp(
+          home: RacePage(
+            driver: 'Pip',
+            garage: p.garage,
+            save: () => db.save(p),
+            still: true,
+            muted: true,
+          ),
+        ),
+      );
+      expect(find.text('General'), findsNothing);
+      expect(find.textContaining('warm-up'), findsNothing);
+      await t.ensureVisible(find.text('Start race'));
+      await t.tap(find.text('Start race'));
+      await t.pump();
+      expect(find.textContaining('Ch. 11'), findsOneWidget);
+      expect(db.load().garage.gamesLeft, 0);
+      await t.pumpWidget(const SizedBox());
+      final saved = db.load();
+      expect(saved.garage.chapters, {11});
+      expect(saved.garage.remaining.inMinutes, greaterThan(30));
+      await t.pumpWidget(
+        MaterialApp(
+          home: RacePage(
+            driver: 'Pip',
+            garage: saved.garage,
+            save: () => db.save(saved),
+            still: true,
+            muted: true,
+          ),
+        ),
+      );
+      await t.tap(find.text('Parent PIN • Renew races'));
+      await t.pumpAndSettle();
+      for (final pin in ['111111', '123456']) {
+        await t.enterText(find.byType(TextField), pin);
+        await t.tap(find.text('Unlock'));
+        await t.pumpAndSettle();
+        expect(db.load().garage.gamesLeft, pin == '111111' ? 0 : 1);
+      }
+      expect(db.load().garage.remaining.inMinutes, 45);
+      expect(db.load().garage.chapters, {11});
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('Every signature is reachable, timed per answer and pays once', () {
+    expect(Vehicle.values.map((v) => v.power).toSet().length, 17);
+    for (final v in Vehicle.values) {
+      for (final lateBy in [0, 1]) {
+        final race = Race(22, mixed: true)..begin(vehicle: v);
+        int hits = 0;
+        for (final q in race.items.take(10)) {
+          final p = v.power;
+          final matching = (q as SchoolFact).kind.level == p.level;
+          if (matching) hits++;
+          final before = race.passed;
+          race.answer(
+            q.answer,
+            elapsed: Duration(seconds: p.seconds, microseconds: lateBy),
+          );
+          expect(
+            race.ultimate,
+            matching && lateBy == 0 && hits % p.count == 0,
+            reason: v.label,
+          );
+          if (race.ultimate) expect(race.rocketBurst, isTrue);
+          expect(race.passed - before, lessThanOrEqualTo(2));
+        }
+        expect(hits, greaterThanOrEqualTo(v.power.count));
+      }
+    }
+  });
+  test('Charge survives other levels but misses and slow targets reset it', () {
+    for (final slow in [false, true]) {
+      final race = Race(8, mixed: true)..begin(vehicle: Vehicle.suv);
+      for (int i = 0; i < 6; i++) {
+        race.answer(
+          !slow && i == 4 ? null : race.current.answer,
+          elapsed: Duration(seconds: slow && i == 5 ? 7 : 3),
+        );
+        if (i == 3) expect(race.charge, 1);
+      }
+      expect(race.ultimate, isFalse);
+      expect(race.charge, slow ? 0 : 1);
+    }
+  });
+  test(
+    'Tuning trades road speed for thrust and ignores inapplicable parts',
+    () {
+      final smooth = Kit()..restore([0, 1, 0, 1]);
+      final grip = Kit()..restore([0, 3, 0, 2]);
+      for (final v in Vehicle.values) {
+        expect(
+          smooth.speed(v, 80),
+          v.wheels ? greaterThan(grip.speed(v, 80)) : equals(grip.speed(v, 80)),
+        );
+        expect(
+          smooth.ultimate(v),
+          v.wheels ? lessThan(grip.ultimate(v)) : equals(grip.ultimate(v)),
+        );
+      }
+      final p = Progress();
+      p.garage.kit.restore([3, 2, 1, 2]);
+      expect(Progress.decode(p.encode()).garage.kit.encode(), [3, 2, 1, 2]);
+      expect((Kit()..restore([3, 2, 1])).aero, 0);
+    },
+  );
+
+  test('Custom kits and earned cars survive migration and faster unlocks', () {
+    final p = Progress();
+    p.garage.restore([5, 4]);
+    p.garage.kit
+      ..paint = 5
+      ..jets = 3;
+    p.garage.kits[Vehicle.suv]!.tires = 3;
+    final saved = Progress.decode(p.encode()).garage;
+    expect(saved.order.take(5), Vehicle.values.take(5));
+    expect(saved.kit.encode(), [5, 0, 3, 0]);
+    expect(saved.kits[Vehicle.suv]!.encode(), [0, 3, 0, 0]);
+    expect(Vehicle.ladder.toSet().length, Vehicle.values.length);
+    var last = 0;
+    for (final v in Vehicle.ladder) {
+      expect(v.drive(60), greaterThan(last));
+      expect(v.drive(200), v.limit);
+      last = v.drive(60);
+    }
+  });
+  testWidgets('Locked cars can be heard and viewed without unlocking them', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final garage = Garage()..restore([12, 11]);
+    final sounds = <String>[];
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GarageShowroom(
+            garage: garage,
+            muted: false,
+            preview: sounds.add,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Drive this one'), findsOneWidget);
+    for (final label in ['Mud', 'High', 'Mega']) {
+      await t.ensureVisible(find.text(label));
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+    }
+    expect(garage.kit.encode(), [0, 3, 3, 2]);
+    await t.ensureVisible(find.byTooltip('Next vehicle'));
+    for (final car in garage.order.skip(12)) {
+      await t.tap(find.byTooltip('Next vehicle'));
+      await t.pumpAndSettle();
+      expect(find.textContaining(car.label), findsOneWidget);
+      expect(find.text('Drive this one'), findsNothing);
+      await t.tap(find.text('Hear engine'));
+      expect(sounds.last, car.name);
+    }
+    expect(garage.selected, Vehicle.ram);
+    expect(garage.unlocked, 12);
+  });
+
+  test(
     'Warm-ups count starts by local day, persist and stop unlocking after four',
     () {
       final p = Progress();
@@ -22,7 +228,7 @@ void main() {
       expect(garage.startWarm(day), isFalse);
       expect(garage.startWarm(DateTime(2026, 12, 14)), isTrue);
       expect(garage.promote(times, warm: true), isNull);
-      expect(garage.promote(times), Vehicle.rocket);
+      expect(garage.promote(times), Vehicle.buggy);
     },
   );
   test(
@@ -174,7 +380,7 @@ void main() {
     expect(garage.selected, Vehicle.rocket);
     expect(
       garage.promote(List.filled(10, const Duration(seconds: 4))),
-      Vehicle.buggy,
+      Vehicle.sundae,
     );
     expect(
       [
@@ -197,6 +403,11 @@ void main() {
           home: Scaffold(
             body: RallyTrack(
               vehicle: vehicle,
+              tires: 3,
+              jets: 3,
+              aero: 2,
+              ultimate: true,
+              rocketBurst: true,
               circuit:
                   RallyWorld.values[vehicle.index % RallyWorld.values.length],
               color: Colors.teal,
@@ -227,7 +438,7 @@ void main() {
       ]),
       isNull,
     );
-    for (final v in Vehicle.values.skip(1)) {
+    for (final v in Vehicle.ladder.skip(1)) {
       expect(p.garage.promote(times), v);
     }
     expect(p.garage.promote(times), isNull);

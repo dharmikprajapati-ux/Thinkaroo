@@ -20,15 +20,27 @@ Open Parents and set a six-digit device-local PIN before handing over the device
 
 Tap Math Garden on Home or Grow a flower after a chapter quiz. Pick Sunny, Berry or Sky and one of 13 chapters. Work through three untimed problems. Tap See my garden to place the bloom. You can leave and resume between questions. After two days a missed skill can return with a new example. No flower expires. Replanting changes the flower in that chapter's spot.
 
+## Quiz Coach
+
+Open **Parents → Quiz Coach → Practice for my next quiz**. Choose take-away stories or counting nickels, optionally enter a school quiz date and tap **Assign to Today**. The child opens Quiz Coach on Today. Four initial questions lead to three guided examples unless the child answered all four correctly without help. The next four questions open 48 hours after finishing. The school quiz date is a reminder in Parents and does not change the wait.
+
+Parents can record, replace or clear one dated school skill score per plan. Use fictional records for this local prototype. A mixed total cannot identify performance on a specific skill.
+
 ## Math Rally
 
 Tap Star Sprint for 10 addition, subtraction or mixed questions. Each has 15 seconds. Earn one star per correct answer and a second for answering correctly within five seconds. Finish to bank stars and review answers.
 
-Earn at least 80% on three quizzes to unlock Race. Untimed regular and chapter quizzes also count. Set a local nickname under Parents → Math Rally. Once unlocked, tap Race, then Start race. The middle car is yours. Pick Pine Valley for facts through 10, Sunset Bay for bridging ten through 20 or Neon City for advanced two-digit puzzles. Choose a paint color. Pine Valley starts within 5. All tracks default to no deadline. The 15-second option carries into the bonus.
+Earn at least 80% on three quizzes to unlock Race. Untimed regular and chapter quizzes also count. Set a local nickname under Parents → Math Rally. The default Chapters race draws from the allowed Grade 1 chapters. General mixes facts, strategies and stories.
 
-A miss or timeout stops the clock. Study the worked example or try a related fact at your own pace. The first two tracks use animated ten-frames. Pit stop attempts do not change race points. Finish results separate addition, subtraction and coaching. Race again targets up to three misses with changed numbers. Change track opens setup.
+Open **Parents → Math Rally → Race limits & chapters** to choose chapters, starts and active minutes. Saving starts a fresh allowance on this device. The default is five starts or 30 active minutes, whichever runs out first. Starts include abandoned races and rematches. Pauses stop the clock. The last permitted start can finish if time remains. A verified parent PIN renews both limits. There is no automatic daily renewal. Selecting fewer than 13 chapters hides General and warm-ups.
 
-The animated speedometer adds 10 mph for a correct answer within 3 seconds, 7 mph within 6 seconds and 4 mph after that. Incorrect answers and timeouts add nothing. Race sounds follow global mute. The race speaker button silences just the effects for this visit. Each correct answer passes one car. A perfect run wins directly. Otherwise choose Go for the boost to attempt three consecutive correct answers. A miss or timeout keeps your original place. Pause whenever needed. Leaving the race discards the run. Race scores never affect recommendations.
+The 0–10 warm-up is limited to three starts per day and unlocks only the first four vehicles. Changing scenery keeps the same math. The optional 15-second deadline carries into the bonus.
+
+Open **Garage** to preview the vehicles. Small tires and a low wing increase top speed. Mud tires, a high wing and bigger rockets give more thrust during a boost. Check the top and peak speeds as you tune. Each vehicle saves its own settings.
+
+In Chapters or General, fill the lightning bolts to earn a two-second ultimate boost. Quick Spark needs two Easy answers within three seconds each. Star Launch needs one Hard answer within five seconds. A wrong answer or a slow answer on the target level resets the charge. Correct answers at other levels keep it. Three quick correct answers can still trigger the regular boost. When both happen together, the ultimate wins. A burst can pass up to two cars total. The final comeback still requires three correct answers in a row.
+
+First attempts determine rank. Pit stop attempts do not change race points. Race sounds follow global mute. Race scores stay separate from school progress.
 
 Open **Chapter 1 • Pond pals** below the mode selector for three guided lessons and a six-question chapter quiz. Review answers before submission. The chapter saves completed lessons, current quiz answers and past score totals. Select Parents for the latest chapter report. The regular Quiz tab remains a separate short practice quiz.
 

@@ -9,6 +9,15 @@ RaceQuestion _related(
 }) {
   final random = Random(seed);
   final avoid = {...race.items.map((q) => q.worked), ...exclude};
+  if (source is ChapterTurn) {
+    return chapterTurn(
+      source.card.model.unit,
+      source.card.model.goal,
+      source.seconds,
+      random,
+      {source.card.ask, ...exclude},
+    );
+  }
   if (source is SchoolFact) return drawFact(source.kind, random, avoid);
   final candidates = <(int, int)>[];
   final minPart = 1;
@@ -60,6 +69,7 @@ RaceQuestion _related(
 }
 
 String _explain(RaceQuestion q) {
+  if (q is ChapterTurn) return q.card.reason;
   if (q is SchoolFact && q.teaching != null) return q.teaching!;
   final a = q.start, b = q.change, n = q.result;
   if (q.task == RaceTask.balance) {

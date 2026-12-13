@@ -1,5 +1,43 @@
 # Session handoff • 2026-12-13
 
+## Quiz Coach • build 18
+
+First offline slice of [the proposal](NEXT_FEATURE.md). Parents assign one skill and optional date. Today opens four questions, up to three guided attempts and four later questions after 48 hours. coachV1 preserves prompts, options, committed answers and reported help. Separate parent-entered skill result per plan with replace and clear actions. No automated school comparisons, uploads or notifications. Nickel checks reuse denominations and amounts with a new layout. No guarantee against exposure to equivalent calculations in other modes.
+
+Flutter analysis clean and 81 tests passed. Signed build 18 installed and launched on iPhone 16 Pro Max and iPad Pro. Next, walk through parent setup and both checks on iPhone and iPad, review question forms with an educator, and test interpreting the report before extending coverage.
+
+## Product review · planning only
+
+See [Practice for my next quiz](NEXT_FEATURE.md) for the build 17 app review, competitive context and proposed pilot. Start with a parent prototype for take-away stories and counting nickels. This is a recommendation awaiting a product decision. No application changes.
+
+## Chapter races and parent controls • build 17
+
+Chapters draws ten questions and three bonus turns from taskFor in the allowed set. ChapterTurn scores option indices, handles word choices and reuses lesson pictures. Difficulty slots are provisional. Review timing and reading load with an educator. Garage stores rallyLimits beside rallyRemainingMs. Default to five starts and 30 active minutes per PIN renewal. Parents can set 1–50 starts, 1–120 minutes and any nonempty chapter set. Saving or a verified PIN renewal resets both allowances. Restricted sets hide General and warm-ups. Active play uses the existing ten-second reservations. Limits are local to the profile on this device.
+
+Flutter analysis clean. All 76 tests passed including single-chapter draws across all units and a one-start PIN renewal after reopening. Next, playtest illustrated choices and the parent controls on hardware.
+
+## Vehicle powers and tuning • build 16
+
+General gives all 17 vehicles a distinct Power. Count matching first tries within the per-question limit. Correct answers at other levels preserve charge. Mistakes and slow matching answers clear it. Regular triples still work, including in warm-ups. Simultaneous triggers give one ultimate, one reputation point and at most two passes. Unlock timing stays separate.
+
+Kit trades straight-line speed for burst strength through tires, wing angle and jet size. Saved three-field kits default to no wing. The garage and HUD share the same calculations. The two-second launch animates gates, stars, lift and jets, with static effects under reduced motion.
+
+Verified [garage tuning](../output/ux/rally/tuning.png), [charge](../output/ux/rally/charge.png) and [Quick Spark](../output/ux/rally/ultimate.png) in iPhone and iPad simulator previews. Restored the regular app. Flutter analysis was clean and all 74 tests passed. Installed and launched signed build 16 on the iPad Pro. Next, check sustained frame timing on hardware and whether a learner can describe how to charge their favorite vehicle without help.
+
+## Garage customization • build 15
+
+Vehicle.ladder orders new unlocks by base speed limit from 110 to 190 mph. Keep enum indices stable. Two-field garageV1 saves retain their earned prefix and selection. The third field records that prefix length. Paint, tires and jets persist by vehicle name in rallyKits. Accessories are visual. Vehicle speed drives the road, engine and dial while the existing math rules determine placement and boosts. Flutter analysis and 23 race checks passed including migration, accessory controls and rendering. Installed and launched on iPad Pro. Next, visually check tire fit and boost flames on hardware.
+
+## Math Rally graphics • build 14
+
+Shared Flutter drawing code gives the garage and track the same vehicle paint, reflections and shadows. The six worlds use layered scenery, lighting and perspective road markings. The race has a new gauge and larger iPad controls. The garage respects the iPhone safe area. No new rendering dependencies or scoring changes.
+
+Checked all 17 vehicles and six worlds in temporary render previews. Saved [iPad race](../output/ux/rally/ipad.png), [iPhone race](../output/ux/rally/iphone.png) and [garage](../output/ux/rally/garage.png) simulator previews with a fictional learner. Restored the normal app on both simulators. Flutter analysis was clean and all 70 tests passed. Installed and launched signed build 14 on the iPad Pro. Next, check sustained frame timing during boosts and track changes on physical hardware and listen to vehicle sounds in play.
+
+## Garage showroom • build 13
+
+Reef Racer, Firefly Rescue, Sundae Express, Ember Dash and Moon Skipper occupy levels 13–17. Keep vehicle order stable. GarageShowroom previews race art, colors and two-second sound samples even for locked vehicles. Only unlocked vehicles can be selected. Preserve mute and the parent time limit. All 23 race and music checks passed. Verified all 17 packaged loops and installed and launched build 13 on the iPad Pro. Hardware listening still needs a playtest.
+
 ## Xcode accessibility diagnostic
 
 Two unsafeForcedSync messages in the December 13 launch log at 14:36:33 came from AXCoreUtilities, subsystem com.apple.Accessibility, category AXCommon. Keyboard accessibility notifications preceded them by about 1.35 seconds. This predates build 12 and is distinct from AVAudioSession Hang Risk in another run. No app call stack or freeze established. If it recurs with a visible hang, capture the triggering interaction and thread backtrace. Keep accessibility features and diagnostics enabled.

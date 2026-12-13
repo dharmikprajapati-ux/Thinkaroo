@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'learning.dart';
+import 'coach_page.dart';
 import 'progress.dart';
 import 'course.dart';
 import 'lesson_visual.dart';
@@ -191,6 +192,117 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused && mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
+  }
+
+  Future<void> rallySettings() async {
+    final next = db.load();
+    final g = next.garage;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) {
+          Widget picker(
+            String label,
+            int current,
+            List<int> choices,
+            ValueChanged<int> change,
+          ) => Row(
+            children: [
+              Expanded(child: Text(label)),
+              DropdownButton<int>(
+                value: current,
+                items: [
+                  for (final i in choices)
+                    DropdownMenuItem(value: i, child: Text('$i')),
+                ],
+                onChanged: (i) {
+                  if (i != null) refresh(() => change(i));
+                },
+              ),
+            ],
+          );
+          return AlertDialog(
+            scrollable: true,
+            title: const Text('Race limits'),
+            content: SizedBox(
+              width: 430,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Each start counts, even if the race is closed. Pausing stops the clock. When either limit runs out, your PIN starts a new allowance on this device.',
+                  ),
+                  picker(
+                    'Race starts',
+                    g.games,
+                    List.generate(50, (i) => i + 1),
+                    (n) => g.games = n,
+                  ),
+                  picker(
+                    'Active minutes',
+                    g.minutes,
+                    List.generate(120, (i) => i + 1),
+                    (n) => g.minutes = n,
+                  ),
+                  const Divider(),
+                  const Text(
+                    'Allowed chapters',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'Choose at least one. Selecting fewer than 13 turns off General and warm-ups.',
+                  ),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: () => refresh(
+                          () => g.chapters.addAll(
+                            List.generate(units.length, (i) => i + 1),
+                          ),
+                        ),
+                        child: const Text('Select all'),
+                      ),
+                      TextButton(
+                        onPressed: () => refresh(g.chapters.clear),
+                        child: const Text('Clear'),
+                      ),
+                    ],
+                  ),
+                  for (final (i, name) in units.indexed)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('${i + 1}. $name'),
+                      value: g.chapters.contains(i + 1),
+                      onChanged: (yes) => refresh(() {
+                        if (yes == true) {
+                          g.chapters.add(i + 1);
+                        } else {
+                          g.chapters.remove(i + 1);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: g.chapters.isEmpty
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('Save & reset allowance'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (saved != true || !mounted) return;
+    g.renew();
+    update(() => db.save(next));
   }
 
   Future<void> editDriver() async {
@@ -504,6 +616,107 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
     );
   }
 
+  Widget coachPanel() {
+    final plans = progress.plans;
+    return panel('Quiz Coach', Icons.event_available, const Color(0xff00695f), [
+      if (plans.isEmpty)
+        const Text(
+          'Pick one skill for the next school quiz. Compare two short checks, two days apart.',
+        ),
+      if (plans.isEmpty || plans.last.done)
+        FilledButton.icon(
+          icon: const Icon(Icons.add),
+          label: const Text('Practice for my next quiz'),
+          onPressed: () async {
+            final plan = await createCoach(context, db.now());
+            if (!mounted || plan == null) return;
+            final next = db.load();
+            if (next.plans.isNotEmpty && !next.plans.last.done) return;
+            next.plans.add(plan);
+            update(() => db.save(next));
+          },
+        ),
+      for (final (i, p) in plans.indexed.toList().reversed) ...[
+        const Divider(),
+        Text(
+          p.skill.title,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        if (p.date != null)
+          Text('School quiz • ${coachDate(context, p.date!)}'),
+        Text(
+          p.index < 4
+              ? 'First check • ${p.index}/4 answered'
+              : 'First check • ${p.score(0, 4)}/4 correct${p.beforeHelp ? " with help" : ""}',
+        ),
+        if (p.index >= 4)
+          Text(
+            p.lastStart == 4
+                ? 'Practice skipped after 4/4'
+                : 'Guided practice • ${p.score(4, p.index.clamp(4, 7))} correct in ${p.index.clamp(4, 7) - 4} attempts',
+          ),
+        if (p.done) ...[
+          Text(
+            'Later check • ${p.score(p.lastStart, p.index)}/4 correct${p.afterHelp ? " with help" : ""} • ${coachDate(context, p.finished!)}',
+          ),
+          Text(
+            p.afterHelp || p.beforeHelp
+                ? 'Help was used. Try again independently.'
+                : p.score(p.lastStart, p.index) < 3
+                ? 'Try another guided example together.'
+                : 'Try this skill in a new setting.',
+          ),
+        ] else if (p.due != null)
+          Text(
+            p.waiting(db.now())
+                ? 'Check opens ${coachDate(context, p.due!)} at ${TimeOfDay.fromDateTime(p.due!).format(context)}'
+                : 'Check ready on Today',
+          ),
+        Text('School • ${p.school ?? "Waiting for a returned result"}'),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: () async {
+                final value = await coachMark(context, db.now());
+                if (!mounted || value == null) return;
+                final next = db.load();
+                next.plans[i].school = value;
+                update(() => db.save(next));
+              },
+              child: Text(
+                p.school == null ? 'Record skill score' : 'Replace skill score',
+              ),
+            ),
+            if (p.school != null)
+              TextButton(
+                onPressed: () {
+                  final next = db.load();
+                  next.plans[i].school = null;
+                  update(() => db.save(next));
+                },
+                child: const Text('Clear skill score'),
+              ),
+            TextButton(
+              onPressed: () async {
+                if (!await confirm(
+                      'Delete plan?',
+                      'Remove this plan, its answers and linked score?',
+                    ) ||
+                    !mounted) {
+                  return;
+                }
+                final next = db.load();
+                next.plans.removeAt(i);
+                update(() => db.save(next));
+              },
+              child: const Text('Delete plan'),
+            ),
+          ],
+        ),
+      ],
+    ]);
+  }
+
   Widget panel(
     String title,
     IconData icon,
@@ -687,6 +900,7 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                     'Grade 1 math   •   Local demo   •   Use fictional results only',
                   ),
                 ),
+                coachPanel(),
                 chapterPanel(),
                 panel(
                   'School results',
@@ -716,6 +930,15 @@ class _FamilyPageState extends State<FamilyPage> with WidgetsBindingObserver {
                   Icons.sports_score_rounded,
                   const Color(0xff5946aa),
                   [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Race limits & chapters'),
+                      subtitle: Text(
+                        '${progress.garage.gamesLeft} of ${progress.garage.games} starts left • ${progress.garage.remaining.inSeconds ~/ 60}m ${progress.garage.remaining.inSeconds % 60}s of ${progress.garage.minutes} min left\n${progress.garage.chapters.length} chapters allowed on this device',
+                      ),
+                      trailing: const Icon(Icons.tune),
+                      onTap: rallySettings,
+                    ),
                     Text(
                       '${progress.victories} quiz wins • ${progress.stars} sprint stars',
                     ),
