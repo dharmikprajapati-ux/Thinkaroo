@@ -1,5 +1,8 @@
 # Session handoff • 2026-12-12
 
+## App icon
+Updated all 15 iOS AppIcon assets with Pip holding a yellow plus sign. The 1024px PNG is the in-repo master. Reviewed 180px and 40px previews. Simulator build installed on iPad and iPhone.
+
 ## Latest • Math Rally redesign
 
 The static lanes and brief wrong-answer flash were replaced by lib/rally_track.dart and lib/pit_stop.dart. Use Pine Valley through 10, Sunset Bay through 20 and optional Neon City for advanced work. A correct answer passes a rival. The clock waits during a worked example and optional practice. Separate race accuracy by operation from practice and the bonus. On Race again, use up to three misses from the previous ten in new questions. Game data stays outside learning evidence.
