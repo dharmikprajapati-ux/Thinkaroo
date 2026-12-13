@@ -1,4 +1,26 @@
+# Session handoff • 2026-12-13
+
+## Math Rally garage
+
+Updated the existing Flutter game and reused the iOS rally audio bridge. All tracks use four options and stay within 20, including Neon City trick turns and pit stops. Keep the three-win entry gate and three-answer bonus. A first miss lowers speed and allows a retry on the same problem. A corrected retry can count toward a vehicle, while rank uses the first answer. A second miss or timeout goes to the worked pit stop.
+
+Each ten-question race provides one unlock opportunity. Solve all ten with at most 50 seconds total active thinking time including retries. Pause, transitions and bonus turns are excluded. Garage level equals unlocked vehicle count. Progress stores garageV1 with selected vehicle and level. See lib/garage.dart, lib/race.dart and lib/rally_track.dart. The Rocket preview used a fictional unlocked garage on iPhone and iPad. The first widget check needed bounded animation waits for the continuous track. All ten focused race checks then passed. Next check real device audio and accessibility. Full suite deferred.
+
 # Session handoff • 2026-12-12
+
+## Subtraction challenge
+
+The dashboard and Chapter 4 open lib/subtraction_page.dart. The first set follows the printable packet under output/pdf. Later rounds use local seeded generation in lib/subtraction.dart. Five items each cover hops, bridges, related facts and stories. Tapping a space marks it without counting for the child. A bridge requires both jumps and the total. Each confirmed answer is saved locally under subtractionV1. Submission shows separate core and stretch scores, then missed questions first with worked explanations. Starting another round replaces the last review. These optional scores do not count toward race unlocks or grade-level readiness.
+
+Checked the iPhone number line and iPad bridge in simulator previews. Staggered tightly spaced labels. The interaction check first tapped a decorative arrow, so the keypad now has a labeled Next box button. Three targeted tests passed including 64 draws, paper answers, storage, wrong bridge steps, invalid answers and the submit flow. Flutter analysis passed for lib and test/subtraction_test.dart. Rebuilt the main debug app, installed and launched on both simulators. Full suite and physical devices deferred. Next check large text, spoken equations and finger placement on a real phone. Review item difficulty with an educator before using results for instruction.
+
+## Illustrated Grade 1 chapters
+
+All 65 goals across 13 chapters have offline visuals in lib/lesson_visual.dart and lib/coin_lab.dart. Pictures use the original draw from taskFor. Chapter quizzes, follow-up practice and Math Garden reuse the models. Existing saved question order and choice keys remain unchanged. The guided lesson shows the strategy, model and answer. Independent turns reveal a hint after a miss. Chapter quiz feedback still waits for submission.
+
+Chapter 11 opens Know your coins on the nickel. Explore heads and tails, find one of four classic coins among shuffled photos, then practice value recognition. Count coins lets children tap nickels in order to count by fives. The quarter is included in exploration and the unscored hunt. The existing scored value questions still use the penny, nickel and dime. See [coin sources and credits](COIN_IMAGES.md).
+
+Flutter analysis clean. Simulator previews covered a sheet of the 63 drawn models, the nickel explorer, a simulated wrong dime choice and a 20-frog example. The first preview exposed weak grouping. The revised example separates the groups and starts counting from the larger one. Fixed a temporary credits dialog build error. The normal debug app built, included all eight photos and launched on iPad and iPhone. Full tests, physical devices, spoken audio and a complete playthrough were deferred. Next, review the visuals with an educator, check large text, VoiceOver and resumed quizzes, and compare recognition using real coins including newer designs. No claims of measured school improvement.
 
 ## App icon
 Updated all 15 iOS AppIcon assets with Pip holding a yellow plus sign. The 1024px PNG is the in-repo master. Reviewed 180px and 40px previews. Simulator build installed on iPad and iPhone.

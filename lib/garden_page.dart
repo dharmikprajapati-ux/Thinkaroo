@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'course.dart';
+import 'lesson_visual.dart';
 import 'garden.dart';
 import 'garden_art.dart';
 import 'progress.dart';
@@ -326,21 +327,27 @@ class _GardenPageState extends State<GardenPage> {
                 : 'Let’s see how it works.',
           ),
         ),
-      heading(q.ask),
+      heading(q.prompt),
+      LessonVisual(
+        q,
+        still: widget.progress.still || MediaQuery.disableAnimationsOf(context),
+      ),
       if (widget.speak != null)
         IconButton(
           tooltip: 'Read aloud',
           icon: const Icon(Icons.volume_up_rounded, color: _green),
           onPressed: () => widget.speak!(
             [
-              q.ask,
+              q.spoken,
               if (hint) q.tip,
-              if (g.feedback) q.reason,
+              if (g.feedback) q.explanation,
             ].join('. ').replaceAll('□', 'blank').replaceAll('−', ' minus '),
           ),
         ),
       if (g.feedback) ...[
-        copy('${g.correct ? 'You got it!' : 'Answer: ${q.key}'}\n${q.reason}'),
+        copy(
+          '${g.correct ? 'You got it!' : 'Answer: ${q.key}'}\n${q.explanation}',
+        ),
         action(
           g.turn == 2 ? 'See my garden' : 'Next question',
           () => change(() => finished = g.advance(DateTime.now())),

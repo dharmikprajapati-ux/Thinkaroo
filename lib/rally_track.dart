@@ -2,10 +2,14 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'garage.dart';
+
+import 'package:flutter/scheduler.dart' show Ticker;
+
 enum Circuit {
   meadow('Pine Valley', 'To 10'),
   coast('Sunset Bay', 'To 20'),
-  city('Neon City', 'Two digits');
+  city('Neon City', 'Tricks to 20');
 
   const Circuit(this.name, this.range);
   final String name, range;
@@ -13,9 +17,12 @@ enum Circuit {
 
 const paints = [Color(0xff29f2c2), Color(0xffffc43d), Color(0xffc3a2ff)];
 
-class RallyTrack extends StatelessWidget {
+class RallyTrack extends StatefulWidget {
   const RallyTrack({
     super.key,
+    this.vehicle = Vehicle.car,
+    this.speed = 0,
+    this.moving = false,
     required this.circuit,
     required this.color,
     required this.name,
@@ -24,6 +31,9 @@ class RallyTrack extends StatelessWidget {
     required this.boost,
     required this.still,
   });
+  final Vehicle vehicle;
+  final int speed;
+  final bool moving;
   final Circuit circuit;
   final Color color;
   final String name;
@@ -31,7 +41,60 @@ class RallyTrack extends StatelessWidget {
   final bool still;
 
   @override
+  State<RallyTrack> createState() => _RallyTrackState();
+}
+
+class _RallyTrackState extends State<RallyTrack>
+    with SingleTickerProviderStateMixin {
+  final travel = ValueNotifier<double>(0);
+  Duration last = Duration.zero;
+  late final Ticker ticker = createTicker((time) {
+    final dt = (time - last).inMicroseconds.clamp(0, 50000) / 1000000;
+    last = time;
+    travel.value += dt * (.14 + widget.speed * .007);
+  });
+  void sync() {
+    if (widget.moving && !widget.still) {
+      if (!ticker.isActive) {
+        last = Duration.zero;
+        ticker.start();
+      }
+    } else if (ticker.isActive) {
+      ticker.stop();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    sync();
+  }
+
+  @override
+  void didUpdateWidget(RallyTrack old) {
+    super.didUpdateWidget(old);
+    sync();
+  }
+
+  @override
+  void dispose() {
+    ticker.dispose();
+    travel.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final RallyTrack(
+      :score,
+      :streak,
+      :still,
+      :boost,
+      :color,
+      :circuit,
+      :name,
+      :vehicle,
+    ) = widget;
     final height = MediaQuery.sizeOf(context).height;
     return LayoutBuilder(
       builder: (context, box) {
@@ -60,8 +123,19 @@ class RallyTrack extends StatelessWidget {
                           ? score +
                                 (10 - score) * (lap - score - 2).clamp(0.0, 1.0)
                           : math.min(lap, score.toDouble());
-                      return CustomPaint(
-                        painter: _Course(circuit, color, lap, passed, boost),
+                      return ValueListenableBuilder<double>(
+                        valueListenable: travel,
+                        builder: (_, distance, child) => CustomPaint(
+                          painter: _Course(
+                            circuit,
+                            color,
+                            lap + distance,
+                            passed,
+                            boost,
+                            vehicle,
+                            still ? 0 : math.sin(math.pi * (lap % 1)),
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -110,7 +184,17 @@ class RallyTrack extends StatelessWidget {
 }
 
 class _Course extends CustomPainter {
-  const _Course(this.track, this.color, this.lap, this.passed, this.boost);
+  const _Course(
+    this.track,
+    this.color,
+    this.lap,
+    this.passed,
+    this.boost,
+    this.vehicle,
+    this.pulse,
+  );
+  final Vehicle vehicle;
+  final double pulse;
   final Circuit track;
   final Color color;
   final double lap, passed;
@@ -148,9 +232,9 @@ class _Course extends CustomPainter {
       c.drawPath(Path()..addPolygon(pts, true), p..color = Color(fill));
     }
 
-    final night = track == Circuit.city;
+    final night = track == Circuit.city || vehicle == Vehicle.rocket;
     final bay = track == Circuit.coast;
-    final sky = switch (track) {
+    final sky = switch (vehicle == Vehicle.rocket ? Circuit.city : track) {
       Circuit.meadow => const [Color(0xff47bdff), Color(0xffcbf7ff)],
       Circuit.coast => const [
         Color(0xff985ebf),
@@ -179,8 +263,8 @@ class _Course extends CustomPainter {
     if (night) {
       for (int i = 0; i < 60; i++) {
         oval(
-          (i * 67 % 599).toDouble(),
-          (i * 19 % 88).toDouble(),
+          (i * 67 - lap * 13) % 599,
+          (i * 19 + i * i * 3.71 + lap * 6) % 88,
           2,
           2,
           0xccffffff,
@@ -280,7 +364,7 @@ class _Course extends CustomPainter {
     strip(0, 1, -1.09, 1.09, 0xfff8f3e8);
     strip(0, 1, -1, 1, night ? 0xff20213d : 0xff37435a);
     strip(0, 1, -.31, .31, night ? 0xff343163 : 0xff43516b);
-    final pulse = math.sin(math.pi * (lap % 1));
+
     for (int i = 18; i >= 0; i--) {
       final depth = i + 1 - (lap * 5) % 1;
       final z = 1 / (depth + .5);
@@ -362,11 +446,13 @@ class _Course extends CustomPainter {
     }
     c.translate(300, 273 - pulse * 8);
     c.scale(1.12 * aspect, 1.12);
-    _car(c, color, pulse * boost / 10);
+    c.rotate(math.sin(lap * .47) * pulse * .09);
+    c.scale(1 - .055 * pulse, 1 + .09 * pulse);
+    _car(c, color, pulse * boost / 10, vehicle);
     c.restore();
   }
 
-  void _car(Canvas c, Color body, double flame) {
+  void _car(Canvas c, Color body, double flame, [Vehicle type = Vehicle.car]) {
     final p = Paint();
     void box(double x, double y, double w, double h, double r, Color color) {
       c.drawRRect(
@@ -381,6 +467,92 @@ class _Course extends CustomPainter {
       const Rect.fromLTWH(-63, -11, 126, 15),
       p..color = const Color(0x99081122),
     );
+    if (type == Vehicle.rocket) {
+      c.translate(0, -12);
+      for (final side in [-1.0, 1.0]) {
+        c.save();
+        c.scale(side, 1);
+        c.drawPath(
+          Path()
+            ..moveTo(12, -50)
+            ..lineTo(44, -11)
+            ..lineTo(46, 4)
+            ..lineTo(12, -9)
+            ..close(),
+          p..color = body,
+        );
+        c.drawOval(
+          Rect.fromCenter(
+            center: Offset(14, 9),
+            width: 18,
+            height: 29 + flame * 26 + 4 * math.sin(lap * 18),
+          ),
+          p..color = const Color(0xffff8840),
+        );
+        box(9, -4, 10, 19 + flame * 13, 5, white);
+        c.restore();
+      }
+      final hull = Path()
+        ..moveTo(0, -92)
+        ..quadraticBezierTo(34, -60, 23, -6)
+        ..lineTo(-23, -6)
+        ..quadraticBezierTo(-34, -60, 0, -92);
+      c.drawPath(
+        hull,
+        p
+          ..shader = LinearGradient(colors: [low, white, body])
+              .createShader(const Rect.fromLTWH(-25, -90, 50, 90)),
+      );
+      p.shader = null;
+      c.drawCircle(const Offset(0, -48), 16, p..color = dark);
+      c.drawCircle(
+        const Offset(0, -48),
+        11,
+        p..color = const Color(0xff66eaff),
+      );
+      box(-23, -10, 46, 9, 3, dark);
+      return;
+    }
+    if (type == Vehicle.tank) {
+      for (final x in [-61.0, 34.0]) {
+        box(x, -55, 27, 57, 8, dark);
+        for (int i = 0; i < 6; i++) {
+          box(
+            x + 3,
+            -52 + ((i + lap * 5) % 6) * 8,
+            21,
+            5,
+            2,
+            const Color(0xff586277),
+          );
+        }
+      }
+      box(-42, -47, 84, 42, 7, low);
+      box(-38, -53, 76, 34, 9, body);
+      box(-27, -72, 54, 29, 9, dark);
+      box(-22, -68, 44, 20, 5, body);
+      box(-16, -63, 32, 8, 3, dark);
+      for (final x in [-32.0, 17.0]) {
+        box(x, -30, 15, 6, 3, const Color(0xffff4646));
+      }
+      box(-12, -35, 24, 18, 5, white);
+      box(-3, -33, 6, 14, 1, low);
+      box(-9, -29, 18, 6, 1, low);
+      return;
+    }
+    if (type == Vehicle.suv) {
+      box(-44, -78, 88, 66, 9, body);
+      box(-38, -72, 76, 41, 6, dark);
+      box(-32, -68, 64, 10, 3, const Color(0xff537aad));
+    }
+    if (type == Vehicle.sport) {
+      c.scale(1.14, .8);
+      box(-65, -67, 130, 9, 3, low);
+      box(-63, -67, 126, 3, 1, white);
+      for (final x in [-42.0, 36.0]) {
+        box(x, -65, 6, 24, 2, dark);
+      }
+    }
     for (final x in [-52.0, 33.0]) {
       box(x, -32, 19, 32, 5, dark);
     }
@@ -412,12 +584,26 @@ class _Course extends CustomPainter {
       }
       c.restore();
     }
+    if (type == Vehicle.suv) {
+      c.drawCircle(const Offset(0, -31), 21, p..color = dark);
+      c.drawCircle(const Offset(0, -31), 13, p..color = white);
+      c.drawCircle(const Offset(0, -31), 8, p..color = low);
+      return;
+    }
     box(-50, -48, 100, 6, 2, dark);
+    if (type == Vehicle.suv) {
+      c.drawCircle(const Offset(0, -31), 21, p..color = dark);
+      c.drawCircle(const Offset(0, -31), 13, p..color = white);
+      c.drawCircle(const Offset(0, -31), 8, p..color = low);
+      return;
+    }
     box(-50, -48, 100, 2, 1, body);
   }
 
   @override
   bool shouldRepaint(_Course old) =>
+      old.vehicle != vehicle ||
+      old.pulse != pulse ||
       old.lap != lap ||
       old.track != track ||
       old.color != color ||

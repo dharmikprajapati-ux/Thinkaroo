@@ -47,6 +47,19 @@ const periods = [
   '4',
 ];
 
+// Keep pictures and questions on the same draw, including resumed rounds.
+typedef LessonModel = ({
+  int unit,
+  int goal,
+  int v,
+  int a,
+  int b,
+  int x,
+  int y,
+  int d,
+  int n,
+});
+
 class CardTask {
   CardTask(
     this.topic,
@@ -55,24 +68,24 @@ class CardTask {
     this.key,
     this.reason,
     this.options, {
-    this.pairs,
+    required this.model,
   });
   final String topic, tip, ask, key, reason;
+  final LessonModel model;
   final List<String> options;
-  final (int, int)? pairs;
 }
 
 CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
   final r = Random(variation * 101 + unit * 5 + goal);
+  late final LessonModel model;
   CardTask pick(
     String title,
     String tip,
     String ask,
     Object key,
     String reason,
-    List<Object> wrong, {
-    (int, int)? pairs,
-  }) {
+    List<Object> wrong,
+  ) {
     final options = wrong
         .map((v) => '$v')
         .where((v) => '$key' != v)
@@ -81,7 +94,7 @@ CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
         .toList();
     options.add('$key');
     options.shuffle(r);
-    return CardTask(title, tip, ask, '$key', reason, options, pairs: pairs);
+    return CardTask(title, tip, ask, '$key', reason, options, model: model);
   }
 
   CardTask number(
@@ -89,9 +102,8 @@ CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
     String tip,
     String ask,
     int key,
-    String reason, {
-    (int, int)? pairs,
-  }) {
+    String reason,
+  ) {
     final bounded =
         !legacy &&
         (unit <= 5 || unit == 6 || (unit == 8 && goal >= 2) || unit >= 12);
@@ -101,7 +113,7 @@ CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
       if (key > 0) key - 1,
       if (!bounded || key + 2 <= limit) key + 2,
       if (key >= 2) key - 2,
-    ], pairs: pairs);
+    ]);
   }
 
   var a = 2 + variation % 4, b = 1 + (variation ~/ 4) % 4;
@@ -139,11 +151,22 @@ CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
     }
   }
   final s = a + b, t = x + y;
+  model = (
+    unit: unit,
+    goal: goal,
+    v: variation,
+    a: a,
+    b: b,
+    x: x,
+    y: y,
+    d: d,
+    n: n,
+  );
   switch ((unit, goal)) {
     case (1, 0):
       return number(
         'Friends arrive',
-        'When more arrive, count on from the first group.',
+        'When groups join, start with the bigger group.',
         '$a frogs sit on a log. $b hop on. How many now?',
         s,
         '$a + $b = $s',
@@ -173,7 +196,6 @@ CardTask taskFor(int unit, int goal, int variation, {bool legacy = false}) {
             : 'Leo has $a shells. Mia has $s. How many fewer does Leo have?',
         b,
         '$a pairs leave $b extras. $s − $a = $b',
-        pairs: (s, a),
       );
     case (1, 4):
       return number(

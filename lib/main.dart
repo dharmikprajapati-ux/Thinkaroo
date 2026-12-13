@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'progress.dart';
 import 'race.dart';
 import 'sprint_page.dart';
+import 'subtraction_page.dart';
 import 'fluency.dart';
 import 'chapter_page.dart';
 import 'chapter.dart';
@@ -816,6 +817,13 @@ class _LessonState extends State<Lesson> {
                       const SizedBox(height: 12),
                       modes(),
                       const SizedBox(height: 12),
+                      SubtractionTile(
+                        p,
+                        () => widget.store?.save(p),
+                        speak: widget.store == null || p.muted
+                            ? null
+                            : (text) => audio('speak', text),
+                      ),
                       GardenTile(p.garden, still: still, open: visitGarden),
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 14),
@@ -1076,6 +1084,8 @@ class _LessonState extends State<Lesson> {
       context,
       MaterialPageRoute<void>(
         builder: (_) => RacePage(
+          garage: progress.garage,
+          save: () => widget.store?.save(progress),
           muted: progress.muted,
           still: still,
           driver: progress.driver,

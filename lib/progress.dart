@@ -5,11 +5,15 @@ import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 import 'learning.dart';
 import 'chapter.dart';
 import 'course.dart';
+import 'subtraction.dart';
 import 'garden.dart';
+import 'garage.dart';
 import 'fluency.dart';
 
 class Progress {
+  final garage = Garage();
   final garden = Garden();
+  final subtraction = SubtractionRound();
   final course = List.generate(units.length, (_) => UnitRecord());
   bool welcomed = false;
   bool get needsWelcome => !welcomed && driver == 'Pip';
@@ -74,7 +78,9 @@ class Progress {
   }
 
   String encode() => jsonEncode({
+    'garageV1': garage.encode(),
     'gardenV1': garden.encode(),
+    if (subtraction.started) 'subtractionV1': subtraction.encode(),
     'courseV1': [for (final r in course) r.encode()],
     'welcomed': welcomed,
     'mascot': mascot,
@@ -114,7 +120,11 @@ class Progress {
       ..music = map['music'] ?? false
       ..musicLevel = ((map['musicLevel'] as int?) ?? 35).clamp(1, 100)
       ..still = map['still'] ?? false;
+    if (map['garageV1'] is List) p.garage.restore(map['garageV1']);
     if (map['gardenV1'] != null) p.garden.restore(map['gardenV1']);
+    if (map['subtractionV1'] != null) {
+      p.subtraction.restore(map['subtractionV1']);
+    }
     final saved = map["courseV1"] as List? ?? [];
     for (final (i, row) in saved.indexed) {
       p.course[i].restore(row);

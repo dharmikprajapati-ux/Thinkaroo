@@ -1,5 +1,11 @@
 # Thinkaroo handoff
 
+## Subtraction challenge
+The dashboard and Chapter 4 open optional, untimed practice. Keep the first round aligned with output/pdf/grade-1-subtraction-complete.pdf. Preserve subtractionV1 draws in lib/subtraction.dart when changing templates. Separate the 14 core and 6 stretch scores from each other, quiz wins and school evidence. See test/subtraction_test.dart.
+
+## Illustrated chapters
+Keep the 65 lesson pictures aligned with the same taskFor draw as the prompt. Use lib/lesson_visual.dart and lib/coin_lab.dart for lessons, chapter quizzes, extra practice and Math Garden. Preserve existing saved draws and option order. The coin hunt is unscored. Keep photos and credits together per docs/COIN_IMAGES.md. Next review the illustrated flow with a Grade 1 educator.
+
 ## Math Garden
 Keep garden practice optional and separate from school readiness, quiz wins and speed. Preserve gardenV1 snapshots, mute and reduced motion. See docs/DECISIONS.md for the research and docs/PROGRESS.md for the latest checks.
 
@@ -7,7 +13,7 @@ Keep garden practice optional and separate from school readiness, quiz wins and 
 The first welcome, dedicated dashboard, 13 draft chapters and voluntary five-question practice are in the workspace. See lib/course.dart and lib/course_page.dart. Owner asks to minimize testing token use. Avoid repeated runs or verbose output. Verification is deferred until requested.
 
 ## Latest playtest direction
-Plan first. See [Grade 1 playtest plan](docs/GRADE1_PLAYTEST_PLAN.md). Cruise and race rewards are implemented. Next plan items are voluntary continuation for learning rounds, a first-name or nickname welcome and a dedicated home. Use the 13-topic Katy overview in docs/CURRICULUM_STRATEGY.md. The plan is proposed, not shipped.
+See [Grade 1 playtest plan](docs/GRADE1_PLAYTEST_PLAN.md) and the 13-topic Katy overview in docs/CURRICULUM_STRATEGY.md. The welcome, dashboard, optional follow-up practice and race rewards are in the local prototype.
 
 Core implementation underway. Inspect the workspace and read docs/PROGRESS.md, docs/DECISIONS.md and docs/PLAN.md first. Keep personal paths and device identifiers out of docs.
 
@@ -33,5 +39,5 @@ For audio changes, audition the music and the loop seam. Verify the bundled asse
 
 ## Fluency handoff
 Keep Star Sprint optional. Generate facts offline with lib/fluency.dart. Preserve the three-win Math Rally gate across timed and untimed quizzes and the local nickname in Parents. Keep speed rewards separate from school readiness. See docs/PROGRESS.md for verification.
-Math Rally defaults to untimed facts within 10. Preserve the middle track through 20, untimed pit stops and separate practice counts. Keep the timer and two-digit challenge optional. Speed only affects the gauge, motion and sound, never rank or learning evidence.
+Math Rally defaults to untimed facts within 10. Preserve the middle track through 20, untimed pit stops and separate practice counts. Neon City uses trick turns through 20. Keep the timer optional. Speed affects the garage, gauge, movement and sound. First answers determine rank. Keep garageV1 on the existing learner profile and out of school evidence.
 Use ProgressRing for activity completion. Show latest quiz accuracy separately from lesson completion on topic cards.

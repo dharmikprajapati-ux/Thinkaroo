@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'family.dart' show device;
-import 'fluency.dart';
+import 'garage.dart';
 import 'progress_ring.dart';
 
 import 'sprint_page.dart';
@@ -23,23 +23,14 @@ class RaceQuestion {
     this.add,
     this.task,
     Random random, {
-    int limit = 99,
+    int limit = 20,
   }) {
     final nearby = [
-      for (final offset in [-10, 10, -1, 1, -2, 2])
-        if (answer + offset >= (limit == 99 ? 10 : 0) &&
-            answer + offset <= limit)
-          answer + offset,
+      for (final offset in [-1, 1, -2, 2, -3, 3])
+        if (answer + offset >= 0 && answer + offset <= limit) answer + offset,
     ]..shuffle(random);
-    choices = List.unmodifiable([answer, ...nearby.take(2)]..shuffle(random));
+    choices = List.unmodifiable([answer, ...nearby.take(3)]..shuffle(random));
   }
-  RaceQuestion.cruise(Fact fact)
-    : start = fact.a,
-      change = fact.b,
-      add = fact.plus,
-      task = RaceTask.result,
-      choices = fact.choices;
-
   final int start, change;
   final bool add;
   final RaceTask task;
@@ -106,7 +97,7 @@ class Race {
           ]..shuffle(random);
           RaceQuestion draw() {
             final (a, b) = pairs.removeLast();
-            return RaceQuestion.cruise(Fact(a, b, plus, 2, random));
+            return RaceQuestion(a, b, plus, RaceTask.result, random, limit: 10);
           }
 
           turns.addAll(List.generate(small ? 2 : 3, (_) => draw()));
@@ -119,8 +110,8 @@ class Race {
     }
     // Draw unique part-part-whole families, including inverse operations.
     final pools = {true: <(int, int)>[], false: <(int, int)>[]};
-    for (int a = 11; a <= 49; a++) {
-      for (int b = a; a + b <= 99; b++) {
+    for (int a = 1; a <= 10; a++) {
+      for (int b = a; a + b <= 20; b++) {
         pools[a % 10 + b % 10 >= 10]!.add((a, b));
       }
     }
@@ -231,7 +222,11 @@ class Race {
         : elapsed <= const Duration(seconds: 6)
         ? 7
         : 4;
-    speed += boost;
+    speed = !correct
+        ? max(0, speed - 5)
+        : boost == 4
+        ? max(4, speed - 2)
+        : speed + boost;
     if (value == null) timeouts++;
     if (phase == Phase.bonus) {
       if (correct) streak++;
@@ -250,9 +245,13 @@ class RacePage extends StatefulWidget {
     super.key,
     required this.still,
     required this.driver,
+    this.garage,
+    this.save,
     this.mascot = '',
     this.muted = false,
   });
+  final Garage? garage;
+  final VoidCallback? save;
   final String driver, mascot;
   final bool still, muted;
   @override
@@ -262,6 +261,79 @@ class RacePage extends StatefulWidget {
 class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
   Race game = Race(DateTime.now().microsecondsSinceEpoch);
   Color carColor = paints.first;
+  late final garage = widget.garage ?? Garage();
+  final times = <Duration>[];
+  Vehicle? prize;
+  int? retry;
+  bool solved = true, saveFailed = false;
+  void storeGarage() {
+    try {
+      widget.save?.call();
+      saveFailed = false;
+    } catch (_) {
+      saveFailed = true;
+    }
+  }
+
+  double average(bool live) {
+    final total = times.fold(0, (sum, t) => sum + t.inMicroseconds);
+    return (total + (live ? watch.elapsedMicroseconds : 0)) /
+        1000000 /
+        max(1, times.length + (live ? 1 : 0));
+  }
+
+  Future<void> openGarage() async {
+    final v = await showModalBottomSheet<Vehicle>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'My garage',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+              ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Solve all 10 in 50 seconds of thinking time. Retries count. Bonus turns are just for fun.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              for (final vehicle in Vehicle.values)
+                ListTile(
+                  enabled: vehicle.index < garage.unlocked,
+                  leading: Text(
+                    vehicle.badge,
+                    style: const TextStyle(fontSize: 30),
+                  ),
+                  title: Text(vehicle.label),
+                  subtitle: Text('Level ${vehicle.index + 1}'),
+                  trailing: Icon(
+                    vehicle.index >= garage.unlocked
+                        ? Icons.lock_outline
+                        : garage.selected == vehicle
+                        ? Icons.check_circle
+                        : Icons.chevron_right,
+                  ),
+                  onTap: () => Navigator.pop(ctx, vehicle),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && v != null) {
+      setState(() {
+        garage.selected = v;
+        storeGarage();
+      });
+    }
+  }
+
   RaceQuestion? missed, repair;
   int? repairPick;
   final scroll = ScrollController();
@@ -332,12 +404,12 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
   void run() {
     ticker?.cancel();
     watch.start();
-    if (!timed) return;
-    ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
+
+    ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
       final left = 15 - watch.elapsed.inSeconds;
-      if (left <= 0) {
+      if (timed && left <= 0) {
         pick(null);
-      } else if (left != seconds) {
+      } else {
         setState(() => seconds = left);
       }
     });
@@ -345,6 +417,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
 
   void begin() {
     top();
+    if (game.phase == Phase.start) {
+      times.clear();
+      prize = null;
+      solved = true;
+    }
     game.begin();
     sound("start");
     setState(() {
@@ -358,18 +435,52 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
 
   void pick(int? value) {
     if (!game.playing || feedback != null || paused) return;
+    if (game.phase == Phase.race &&
+        retry == null &&
+        value != null &&
+        value != game.current.answer &&
+        (!timed || watch.elapsed.inSeconds < 15)) {
+      setState(() {
+        retry = value;
+        game.speed = max(0, game.speed - 3);
+        game.boost = 0;
+      });
+      return;
+    }
     watch.stop();
     ticker?.cancel();
     if (timed && watch.elapsed.inSeconds >= 15) value = null;
     final s = game.current;
     setState(() {
-      game.answer(value, elapsed: watch.elapsed);
+      final before = prize;
+      if (game.phase == Phase.race) {
+        times.add(watch.elapsed);
+        if (value != s.answer) solved = false;
+        if (times.length == 10 && solved) {
+          prize = garage.promote(times);
+          if (prize != null) storeGarage();
+        }
+      }
+      final first = retry;
+      retry = null;
+      game.answer(
+        value == null ? null : first ?? value,
+        elapsed: watch.elapsed,
+      );
+      if (before != prize || game.position == 1 && game.boost > 0) {
+        sound('win');
+      } else if (game.boost > 0) {
+        sound(game.cue);
+      }
       feedback = value == s.answer
-          ? '${game.boostLabel}  +${game.boost} mph'
+          ? first != null
+                ? 'Nice retry!'
+                : game.boost == 4
+                ? 'You got it!'
+                : '${game.boostLabel}  +${game.boost} mph'
           : value == null
           ? 'Time’s up'
           : 'You chose $value';
-      if (game.boost > 0) sound(game.position == 1 ? "win" : game.cue);
     });
     if (value != s.answer) {
       missed = s;
@@ -475,7 +586,97 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                       ],
                     ),
                     const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: g.playing || feedback != null
+                                ? null
+                                : openGarage,
+                            icon: const Icon(
+                              Icons.garage_rounded,
+                              color: Color(0xffffda75),
+                            ),
+                            label: Text(
+                              'Lv ${garage.unlocked} • ${garage.selected.label}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (g.phase == Phase.start)
+                          TextButton(
+                            onPressed: openGarage,
+                            child: const Text(
+                              'Garage',
+                              style: TextStyle(color: Color(0xff61eed0)),
+                            ),
+                          )
+                        else
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (g.playing)
+                                Text(
+                                  'Turn ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)} s',
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              Text(
+                                'Avg ${((average(g.phase == Phase.race && feedback == null) * 10).ceil() / 10).toStringAsFixed(1)} s',
+                                style: const TextStyle(
+                                  color: Color(0xff61eed0),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    if (saveFailed)
+                      TextButton(
+                        onPressed: () => setState(storeGarage),
+                        child: const Text('Retry saving garage'),
+                      ),
+                    if (prize != null && !g.playing && feedback == null)
+                      TweenAnimationBuilder<double>(
+                        duration: still
+                            ? Duration.zero
+                            : const Duration(milliseconds: 650),
+                        curve: Curves.elasticOut,
+                        tween: Tween(begin: .65, end: 1),
+                        builder: (_, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xffffda75),
+                              borderRadius: BorderRadius.circular(18),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x66ffb82e),
+                                  blurRadius: 20,
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              '${prize!.badge}  ${prize!.label} unlocked!',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xff102844),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     RallyTrack(
+                      vehicle: garage.selected,
+                      speed: g.speed,
+                      moving: g.playing && !paused && missed == null,
                       key: ObjectKey(g),
                       circuit: g.circuit,
                       color: carColor,
@@ -581,8 +782,10 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        '3s or less  +10 mph   •   Up to 6s  +7 mph\nTake your time  +4 mph',
+                      Text(
+                        garage.unlocked == 5
+                            ? 'All vehicles unlocked!'
+                            : 'Solve 10 • Average 5s or less to unlock ${Vehicle.values[garage.unlocked].label}',
                         style: TextStyle(
                           fontSize: 15,
                           color: Color(0xffffda82),
@@ -681,6 +884,11 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                             color: Color(0xffffdb70),
                             fontWeight: FontWeight.bold,
                           ),
+                        ),
+                      if (retry != null)
+                        const Text(
+                          'Almost! Take another look.',
+                          style: TextStyle(color: Color(0xffffda75)),
                         ),
                       answerPanel(g.current, pick),
                     ],
@@ -823,13 +1031,14 @@ class _RacePageState extends State<RacePage> with WidgetsBindingObserver {
                       Color(0xffa2f5e6),
                       Color(0xffffda75),
                       Color(0xffc5bbff),
+                      Color(0xffa7dbff),
                     ][i],
                   ),
-                  onPressed: () => onPick(n),
+                  onPressed: retry == n ? null : () => onPick(n),
                   child: Text(
                     '$n',
                     style: const TextStyle(
-                      fontSize: 30,
+                      fontSize: 26,
                       fontWeight: FontWeight.w900,
                     ),
                   ),

@@ -10,12 +10,8 @@ RaceQuestion _related(
   final random = Random(seed);
   final avoid = {...race.items.map((q) => q.worked), ...exclude};
   final candidates = <(int, int)>[];
-  final minPart = race.challenge ? 11 : 1;
-  final maxWhole = race.challenge
-      ? 99
-      : race.twenty
-      ? 20
-      : 10;
+  final minPart = 1;
+  final maxWhole = race.challenge || race.twenty ? 20 : 10;
   for (int whole = minPart * 2; whole <= maxWhole; whole++) {
     if (race.twenty && whole <= 10) continue;
     for (int part = minPart; part <= whole - minPart; part++) {

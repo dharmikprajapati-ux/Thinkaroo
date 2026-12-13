@@ -23,6 +23,7 @@ flutter:
   assets:
     - assets/quiet.wav
     - assets/rally/
+    - assets/coins/
 
 hooks:
   user_defines:
